@@ -871,6 +871,19 @@ def spill_overlays(items):
         it["overlays"] = l
 
 
+def until(items, fps, end):
+    """완성본 시각 end 까지만 필요한 클립. 뒤 클립은 빼고 걸친 클립은 거기서 끝낸다.
+    구간 렌더에서 뒤쪽 입력을 남긴 채 출력만 끊으면 ffmpeg 가 끝내지 못하고 멈출 때가 많다."""
+    keep = [dict(it) for it in items if it["off"] - it["gap"] < end - 1e-6] or [dict(items[0])]
+    it = keep[-1]
+    need = max(np.ceil((end - it["off"] - it["lead"]) * float(fps) - 1e-6), 2) / float(fps)
+    need = max(need, float(it.get("xfade", 0)) + 2 / float(fps))   # 앞 클립과 겹치는 동안은 있어야 한다
+    if need < it["d"] - 1e-6:
+        it.update(whole=it["d"], d=need, b=it["a"] + need, tail=0.0, dd=need + it["lead"])
+        it["overlays"] = [ov for ov in it.get("overlays", []) if ov["t"][0] < it["b"]]
+    return keep
+
+
 def render(cfg, base, stem, part=None, progress=None):
     """part = {"range": [시작, 끝], "height": 960, "out": 경로} → 그 구간만 낮은 화질로 (AICut의 구간 렌더). 없으면 완성본.
     progress(초) = 완성본 기준으로 몇 초까지 만들었는지 알려 준다."""
@@ -888,6 +901,10 @@ def render(cfg, base, stem, part=None, progress=None):
     ass.write_text(build_ass(cfg, items, caps, total, bubbles, mode="main" if warp_caps else "all"), encoding="utf-8")
     warp_layer = make_warp_layer(cfg, items, caps, total, bubbles, base, stem, fps, (W, H)) if warp_caps else None
 
+    every, stop = items, []   # 구간 렌더: 겹쳐 얹는 층도 구간 끝까지만 읽는다
+    if part:
+        p1 = min(max(part["range"][1], 3.5), total)   # 음량 맞추기(loudnorm)는 3초가 넘어야 완성본과 같은 크기로 나온다
+        items, stop = until(items, fps, p1), ["-t", f"{p1:.3f}"]
     inputs, graph = [], []
 
     def add_input(*args):
@@ -908,7 +925,7 @@ def render(cfg, base, stem, part=None, progress=None):
             graph.append(f"{chain}[m{i}_0]")
             for k, (m, tt, fe) in enumerate(masks):
                 rect = [round(v * (it["sw"] if j % 2 == 0 else it["sh"]) / 2) * 2 for j, v in enumerate(m)]
-                png = A.clean_plate(it["path"], a, a + d, rect, (it["sw"], it["sh"]), base / "_plates" / f"{i}_{k}.png",
+                png = A.clean_plate(it["path"], a, a + it.get("whole", d), rect, (it["sw"], it["sh"]), base / "_plates" / f"{i}_{k}.png",
                                     feather=fe)
                 pi = add_input("-loop", "1", "-framerate", str(fps), "-t", f"{d:.4f}", "-i", str(png))
                 en = f":enable='between(t,{max(tt[0] - a, 0):.3f},{tt[1] - a:.3f})'" if tt else ""
@@ -923,7 +940,7 @@ def render(cfg, base, stem, part=None, progress=None):
             ch = round((cy1 - cy0) / 2) * 2
             cw = min(it["sw"], round(ch * W / vh / 2) * 2)
             track = it.get("track_x", [0.0, 1.0])
-            c = A.subject_x(it["path"], a, a + d, track) if it.get("track", True) else None
+            c = A.subject_x(it["path"], a, a + it.get("whole", d), track) if it.get("track", True) else None
             c = c if c is not None else it.get("focus_x", 0.5)
             cx = round(min(max(c * it["sw"] - cw / 2, 0), it["sw"] - cw))
             print(f"[{i}] 캐릭터 가로 위치 {c:.2f} → 자르기 x={cx} y={cy0} ({cw}×{ch})")
@@ -1067,7 +1084,7 @@ def render(cfg, base, stem, part=None, progress=None):
         if it.get("fade_in"):
             vf.append(f"fade=t=in:st=0:d={it['fade_in']}:color=0x{it.get('fade_in_color', '000000')}")
         if it.get("fade_out"):
-            vf.append(f"fade=t=out:st={d - it['fade_out']:.3f}:d={it['fade_out']}:color=0x{it.get('fade_out_color', '000000')}")
+            vf.append(f"fade=t=out:st={it.get('whole', d) - it['fade_out']:.3f}:d={it['fade_out']}:color=0x{it.get('fade_out_color', '000000')}")
         vf.append("setsar=1")   # 소스마다 SAR 이 달라서 concat 이 실패하는 걸 막는다
         lead = it["lead"]
         if it["tail"]:   # tail: 페이드아웃 뒤에 검은 화면을 더 붙인다 (소리는 아래 apad 로 무음)
@@ -1079,8 +1096,8 @@ def render(cfg, base, stem, part=None, progress=None):
         graph.append(f"[{cur}]{','.join(vf)}[v{i}]")
         # 끊김 없이 이어지는 자리는 소리를 줄였다 키우지 않는다. (afade 는 d=0 이면 기본 길이로 걸리므로 아예 뺀다)
         fi_a = it.get("afade_in", 0 if it["join"] else 0.03)
-        fo_a = it.get("afade_out", 0 if i + 1 < len(items) and items[i + 1]["join"] else 0.03)
-        fades = (f",afade=t=in:d={fi_a}" if fi_a else "") + (f",afade=t=out:st={max(d - fo_a, 0):.4f}:d={fo_a}" if fo_a else "")
+        fo_a = it.get("afade_out", 0 if "whole" in it or i + 1 < len(items) and items[i + 1]["join"] else 0.03)
+        fades = (f",afade=t=in:d={fi_a}" if fi_a else "") + (f",afade=t=out:st={max(it.get('whole', d) - fo_a, 0):.4f}:d={fo_a}" if fo_a else "")
         lead_ms = round((it["gap"] + lead) * 1000)
         if has_audio(it["path"]):   # 소리는 조금 앞에서부터 풀어서 자른다. 딱 그 자리부터 풀면 AAC 첫 10ms 가 작아져 나눈 자리가 끊겨 들린다
             pre = min(a, 0.2)
@@ -1109,10 +1126,10 @@ def render(cfg, base, stem, part=None, progress=None):
             cv, ca, acc = nv, na, acc + items[i]["gap"] + items[i]["dd"] - xf
     else:
         graph.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
-    vfx_list = cfg.get("vfx", [])   # 투명 배경 효과 영상(.mov, key_effect.py 로 만든 것)을 자막까지 다 얹은 화면 위에 얹는다 (소리도 같이 섞임)
+    vfx_list = [fx for fx in cfg.get("vfx", []) if not part or fx["at"] < p1]   # 투명 배경 효과 영상(.mov, key_effect.py 로 만든 것)을 자막까지 다 얹은 화면 위에 얹는다 (소리도 같이 섞임)
     vtag = "vbase" if vfx_list else "vout"
     if warp_layer:   # 뒤틀기 자막 레이어를 일반 자막 위에 얹는다
-        wi = add_input("-i", str(warp_layer))
+        wi = add_input(*stop, "-i", str(warp_layer))
         graph.append(f"[vc]subtitles=filename={A.filter_arg(ass.name)}:fontsdir={fonts}[vsub]")
         graph.append(f"[vsub][{wi}:v]overlay=0:0:format=auto,format=yuv420p[{vtag}]")
     else:
@@ -1135,10 +1152,10 @@ def render(cfg, base, stem, part=None, progress=None):
     if sfx and bubbles:
         shots += [(sfx["src"], max(round((b["s"] + sfx.get("offset", 0)) * 1000), 0), sfx.get("gain_db", 0), 0, 0) for b in bubbles]   # offset: 효과음 파일 앞쪽에 무음이 길어 소리가 늦게 터질 때 이만큼(초, 음수=앞당김) 옮긴다
     for sx in cfg.get("sfx", []):   # 그 밖의 효과음: 소스 시각 t 에 한 번씩 (또는 완성본 시각 "at"), "from" = 효과음 파일 안에서 시작할 위치(초) — BGM 을 곡의 한 지점부터 얹을 때
-        t_out = sx["at"] if "at" in sx else out_time(items, sx.get("item", 0), sx["t"])
+        t_out = sx["at"] if "at" in sx else out_time(every, sx.get("item", 0), sx["t"])
         shots.append((sx["src"], round(t_out * 1000), sx.get("gain_db", 0), sx.get("from", 0), sx.get("dur", 0)))   # dur: 이만큼(초)만 재생하고 0.05초 페이드로 멈춤 (BGM 을 중간에 끊을 때)
     shots = [(*s, 1) for s in shots] + [(fx["src"], round(fx["at"] * 1000), fx.get("gain_db", 0), 0, 0, fx.get("speed", 1)) for fx in vfx_list if fx.get("audio", True)]   # "audio": false → 소리 없는 효과 영상(소리 스트림이 없으면 섞기에서 뺀다)   # vfx 영상 안의 소리도 그 시각에 섞는다 (마지막 값 = 배속)
-    shots = [s for s in shots if has_audio(base / s[0])]
+    shots = [s for s in shots if has_audio(base / s[0]) and (not part or s[1] < p1 * 1000)]
     if shots:
         labels = []
         for k, (src, ms, gain, frm, dur, tempo) in enumerate(shots):
@@ -1164,18 +1181,21 @@ def render(cfg, base, stem, part=None, progress=None):
         graph.append(f"{last_a}volume={cfg['audio_gain_db']}dB,aresample=48000[aout]")
     else:
         ch = "if(isnan(val({0}))+isinf(val({0}))\\,0\\,val({0}))"   # 소리가 전혀 없는 3초 미만 영상은 loudnorm 이 NaN 을 내보내 aac 인코딩이 실패한다 → 무음으로
-        safe = f"aeval={ch.format(0)}|{ch.format(1)}:c=same," if total < 3.2 else ""
+        safe = f"aeval={ch.format(0)}|{ch.format(1)}:c=same," if (p1 if part else total) < 3.2 else ""
         graph.append(f"{last_a}loudnorm=I=-14:TP=-1.5:LRA=11,{safe}aresample=48000[aout]")
     out = Path(part["out"]) if part else base / "render" / f"{stem}.mp4"
     out.parent.mkdir(exist_ok=True)
     encode, span = ["-c:v", "libx264", *A.X264], ["-t", f"{total:.3f}"]
     if part:
-        p0, p1 = part["range"]
-        graph.append(f"[vout]scale=-2:{part.get('height', 960)}[vpart]")
+        p0, pe = part["range"]   # 입력은 끝까지 다 읽고 구간만 골라 남긴다 (중간에 끊으면 멈출 수 있다)
+        pick = f"between(t\\,{p0 - 0.0005:.4f}\\,{pe - 0.0005:.4f})"
+        graph.append(f"[vout]select={pick},setpts=PTS-STARTPTS,scale=-2:{part.get('height', 960)}[vpart]")
+        # loudnorm 이 붙인 시각은 중간에 0.1초 어긋날 때가 있어 소리 길이대로 다시 매긴다
+        graph.append(f"[aout]asetpts=N/SR/TB,asetnsamples=n=240:p=0,aselect={pick},asetpts=N/SR/TB[apart]")
         encode = ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23"]
-        span = ["-ss", f"{p0:.3f}", "-t", f"{p1 - p0:.3f}"]
+        span = []
     cmd = ["ffmpeg", "-hide_banner", "-y", "-loglevel", "warning", *(["-progress", "pipe:1", "-nostats"] if progress else []), *inputs,
-           "-filter_complex", ";".join(graph), "-map", "[vpart]" if part else "[vout]", "-map", "[aout]",
+           "-filter_complex", ";".join(graph), "-map", "[vpart]" if part else "[vout]", "-map", "[apart]" if part else "[aout]",
            *encode, "-pix_fmt", "yuv420p", "-r", str(fps),
            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", *span, str(out)]
     if progress:
