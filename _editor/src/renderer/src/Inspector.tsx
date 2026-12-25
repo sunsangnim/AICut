@@ -53,7 +53,7 @@ export function Inspector() {
         <button className={yellow ? 'on' : ''} title="글 일부만 하려면 글 안에서 *별표* 로 감싸세요" onClick={() => up({ text: yellow ? x.text.replaceAll('*', '') : x.text.split('\\N').map((l: string) => `*${l}*`).join('\\N') })}>노랑</button>
         {FX.map(([n, k, v]) => <button key={k} className={x[k] ? 'on' : ''} title={k === 'warp' ? '정확한 모습은 구간 렌더로 확인하세요' : ''} onClick={() => { let c = patch(S.cfg, sel, { [k]: x[k] ? undefined : v }); if (k === 'warp' && !x[k] && !c.warp) c = { ...c, warp: { amount: 3.5, size: 36, fps: 5 } }; commit(c) }}>{n}</button>)}
       </div>
-      <div className="row"><Num label="시작" v={t[0]} on={n => up({ s: srcAt(p, x.item, n) })} /><Num label="끝" v={t[1]} on={n => up({ e: srcAt(p, x.item, n) })} /><Num label="크기" step={2} v={t[2]} on={n => up({ size: n })} />
+      <div className="row"><Num label="시작" v={t[0]} on={n => up({ s: srcAt(p, x.item, n) })} /><Num label="끝" v={t[1]} on={n => { const e = srcAt(p, x.item, n); up({ e, span: spans(p, x.item, e) }) }} /><Num label="크기" step={2} v={t[2]} on={n => up({ size: n })} />
         {x.pos && <><Num label="가로" step={5} v={x.pos[0]} on={n => up({ pos: [n, x.pos[1]] })} /><Num label="세로" step={5} v={x.pos[1]} on={n => up({ pos: [x.pos[0], n] })} /><button onClick={() => up({ pos: undefined, size: undefined })}>원래 자리로</button></>}</div>
       <div className="row"><FontSelect v={x.font} none="작업 글꼴" label="이 자막의 글꼴" on={font => up({ font })} /><Strength x={x} up={up} /></div>
       <Mine x={x} up={(v, warp) => { let c = patch(S.cfg, sel, v); if (warp && !c.warp) c = { ...c, warp: { amount: 3.5, size: 36, fps: 5 } }; commit(c) }} />

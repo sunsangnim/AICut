@@ -32,6 +32,8 @@ export function outTime(p: Placed[], item: number, t: number) {
   const i = p[item]
   return i.off + i.lead + Math.min(Math.max(t, i.a - i.lead), i.b + i.tail) - i.a
 }
+/** 자막이 사라지는 완성본 시각. span 이면 컷 끝을 넘어 다음 컷까지 이어진다 */
+export const endTime = (p: Placed[], c: any) => c.span ? Math.min(p[c.item].off + p[c.item].lead + c.e - p[c.item].a, totalOf(p)) : outTime(p, c.item, c.e)
 /** 완성본 시각 T 가 있는 컷과 그 소스 시각 */
 export function srcTime(p: Placed[], T: number) {
   let k = 0
@@ -52,7 +54,12 @@ export function overlaysOn(cfg: Cfg, p: Placed[], m: number): any[] {
     const mv = (l: any[]) => l.map(k => [k[0] + by, ...k.slice(1)]), [fi, fo] = o.fade ?? [0.15, 0]
     out.push({ ...o, t, fade: [t[0] < to.a ? 0 : fi, Math.min(fo, t[1] - to.a)], ...(o.video ? { video_t0: (o.video_t0 ?? 0) + by } : {}), ...(o.track ? { track: mv(o.track) } : {}), ...(o.w_track ? { w_track: mv(o.w_track) } : {}) })
   }
-  return [...out, ...cfg.items[m].overlays ?? []]
+  // 컷의 처음(끝)에 딱 맞춘 짤이 프레임 반올림 때문에 한 프레임 비지 않게 한다
+  const it = cfg.items[m], own = (it.overlays ?? []).map((o: any) => {
+    const t0 = o.t[0] <= num(it.in) + 1e-3 ? Math.min(o.t[0], to.a) : o.t[0], t1 = o.t[1] >= num(it.out) - 1e-3 ? Math.max(o.t[1], to.b) : o.t[1]
+    return t0 === o.t[0] && t1 === o.t[1] ? o : { ...o, t: [t0, t1] }
+  })
+  return [...out, ...own]
 }
 
 const ANCHORED = ['captions', 'comments', 'sfx', '_stamps'] // 컷 번호 + 소스 시각으로 적는 목록
@@ -102,6 +109,7 @@ export function splitAt(cfg: Cfg, T: number): Cfg {
   for (const key of ANCHORED) for (const x of c[key] ?? []) {
     if (x.item == null) continue
     if (x.item > item || (x.item === item && (x.s ?? x.t) >= t)) x.item++
+    else if (key === 'captions' && x.item === item && x.e > t) x.span = true // 걸친 자막은 잘리지 않고 이어진다
   }
   return c
 }

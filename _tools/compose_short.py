@@ -48,6 +48,7 @@ compose.json (경로는 json 파일이 있는 폴더 기준):
                      # 움직이는 대상(얼굴)을 따라가게: "track": [[소스 시각, x, y], ...] (x·y 는 짤 왼쪽 위, 점 사이는 직선으로 이음)
                      # 짤 대신 투명 영상: {"video": "source/캐릭터_투명.mov", "video_t0": 0, "t": [...], "fade": [0, 0], "x", "y", "w"}
                      # 클립 끝을 넘겨 다음 클립까지 이어 보이기: t 끝을 out 보다 크게 하고 "span": true (완성본에서 끊김 없이 이어진다. 영상이 짧으면 반복. 클립 사이 빈 곳에서는 안 보임)
+                     # (자막도 "span": true 면 클립 끝을 넘겨 이어진다)
                      # 떠 있는 동안 뒤 화면(영상 칸)을 흐리고 어둡게: "back": {"sigma": 22, "dim": 0.45} (dim = 남길 밝기. 이 항목보다 앞에 적은 것까지 흐려진다)
                      #   (게임 화면 위에 방송 속 캐릭터만 얹을 때 — video_t0 = 그 영상 0초의 소스 시각)
       {"kind": "insert", "src": "사용소스/영상/전환.mp4", "in": 0, "out": 0.6, "gain_db": -5}   # 전환 영상 끼워넣기
@@ -166,6 +167,12 @@ def out_time(items, n, t):
     it = items[n]
     # lead 구간(클립 시작 전 멈춘 화면)에도 자막·효과음을 둘 수 있다: 소스 시각 t 가 a-lead ~ a 이면 그 구간 안
     return it["off"] + it["lead"] + min(max(t, it["a"] - it["lead"]), it["b"] + it.get("tail", 0)) - it["a"]
+
+
+def end_time(items, c):
+    """자막이 사라지는 완성본 시각. "span": true 면 클립 끝에서 자르지 않고 다음 클립까지 이어진다."""
+    it = items[c["item"]]
+    return it["off"] + it["lead"] + c["e"] - it["a"] if c.get("span") else out_time(items, c["item"], c["e"])
 
 
 def char_advances(text, font_family, size):
@@ -697,7 +704,7 @@ def timed_captions(cfg, items, total):
     """captions → 완성본 시각. align=true 인 말소리 자막은 완성본 목소리에 강제 정렬한다."""
     caps = []
     for c in cfg.get("captions", []):
-        s, e = out_time(items, c["item"], c["s"]), out_time(items, c["item"], c["e"])
+        s, e = out_time(items, c["item"], c["s"]), end_time(items, c)
         caps.append({**c, "s": s, "e": e})
     speech = sorted((c for c in caps if c.get("align")), key=lambda c: c["s"])
     delay = cfg.get("caption_delay", 0.0)   # 말소리 자막(align)을 정렬된 시각보다 이만큼(초) 늦게 띄운다 (효과 자막은 그대로)
@@ -853,7 +860,13 @@ def spill_overlays(items):
                     if ov.get(key):
                         c[key] = [[p[0] + by, *p[1:]] for p in ov[key]]
                 more.append(c)
-        out.append(more + it.get("overlays", []))
+        own = []
+        for ov in it.get("overlays", []):   # 클립의 처음(끝)에 딱 맞춘 짤이 프레임 반올림 때문에 한 프레임 비지 않게 한다
+            t0, t1 = ov["t"]
+            t0 = min(t0, it["a"]) if t0 <= float(it["in"]) + 1e-3 else t0
+            t1 = max(t1, it["b"]) if t1 >= float(it["out"]) - 1e-3 else t1
+            own.append({**ov, "t": [t0, t1]})
+        out.append(more + own)
     for it, l in zip(items, out):
         it["overlays"] = l
 
@@ -1069,7 +1082,12 @@ def render(cfg, base, stem, part=None, progress=None):
         fo_a = it.get("afade_out", 0 if i + 1 < len(items) and items[i + 1]["join"] else 0.03)
         fades = (f",afade=t=in:d={fi_a}" if fi_a else "") + (f",afade=t=out:st={max(d - fo_a, 0):.4f}:d={fo_a}" if fo_a else "")
         lead_ms = round((it["gap"] + lead) * 1000)
-        sound = f"[{vi}:a]" if has_audio(it["path"]) else "anullsrc=r=48000:cl=stereo,"   # 소리 없는 영상은 무음으로 채운다
+        if has_audio(it["path"]):   # 소리는 조금 앞에서부터 풀어서 자른다. 딱 그 자리부터 풀면 AAC 첫 10ms 가 작아져 나눈 자리가 끊겨 들린다
+            pre = min(a, 0.2)
+            si = add_input("-vn", "-ss", f"{a - pre:.6f}", "-t", f"{d + pre + 0.05:.6f}", "-i", str(it["path"]))
+            sound = f"[{si}:a]atrim=start={pre:.6f},"
+        else:
+            sound = "anullsrc=r=48000:cl=stereo,"   # 소리 없는 영상은 무음으로 채운다
         graph.append(f"{sound}asetpts=PTS-STARTPTS,atrim=duration={d:.6f},aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
                      f"volume={it.get('gain_db', 0)}dB{fades}"
                      + (f",adelay={lead_ms}|{lead_ms}" if lead_ms else "") + (f",apad=pad_dur={it['tail']:.3f}" if it["tail"] else "") + f"[a{i}]")

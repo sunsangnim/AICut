@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { ensureIds, merge3, same } from '../../core/merge'
-import { type Cfg, layout, outTime, type Placed, round, srcTime, totalOf } from '../../core/timeline'
+import { endTime, type Cfg, layout, outTime, type Placed, round, srcTime, totalOf } from '../../core/timeline'
 import { api, onJobEvent } from './api'
 
 export type Kind = 'items' | 'captions' | 'overlays' | 'sfx' | 'vfx' | 'comments' | '_stamps'
@@ -172,7 +172,7 @@ export function capTimes(p = placed()): Map<string, [number, number, number, str
     if (!p[c.item]) return
     const v = old.get(c._id)
     if (v && (fresh || c.align || c.follow || c.until_next)) m.set(c._id, [v[1], v[2], v[3], v[4]])
-    else m.set(c._id, [outTime(p, c.item, c.s), outTime(p, c.item, c.e), v?.[3] ?? c.size ?? S.cfg.caption_size ?? 84, v?.[4] ?? c.text])
+    else m.set(c._id, [outTime(p, c.item, c.s), endTime(p, c), v?.[3] ?? c.size ?? S.cfg.caption_size ?? 84, v?.[4] ?? c.text])
   })
   return m
 }

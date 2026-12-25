@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeGap, joined, layout, outTime, overlaysOn, removeItem, spans, splitAt, srcTime, totalOf, trimItem } from '../src/core/timeline'
+import { closeGap, endTime, joined, layout, outTime, overlaysOn, removeItem, spans, splitAt, srcTime, totalOf, trimItem } from '../src/core/timeline'
 import { ensureIds, merge3, stripIds } from '../src/core/merge'
 
 const cfg = () => ensureIds({
@@ -96,5 +96,12 @@ describe('나눈 자리와 첫 컷', () => {
   })
   it('나눈 카드의 짤은 자기 쪽 카드를 따라간다', () => {
     const [k, m] = splitAt(one(), 10).items[1].overlays; expect(k._id).not.toBe('c'); expect(m.card_of).toBe(k._id); expect(m._id).not.toBe('m')
+  })
+})
+describe('나눈 자리에 걸친 것', () => {
+  it('자막은 잘리지 않고 이어지고, 짤은 한 프레임도 비지 않는다', () => {
+    const c = splitAt({ items: [{ _id: 'i', src: 'a', in: 0, out: 20, overlays: [{ _id: 'o', img: 'x', t: [8, 12] }] }], captions: [{ _id: 'q', item: 0, s: 9, e: 11, text: '가' }] } as any, 10.0071), p = layout(c)
+    expect(c.captions[0]).toMatchObject({ item: 0, span: true }); expect(endTime(p, c.captions[0])).toBeCloseTo(11)
+    c.items[1].overlays[0].t[0] = 10.0071; expect(overlaysOn(c, p, 1)[0].t[0]).toBeLessThanOrEqual(p[1].a)
   })
 })

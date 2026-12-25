@@ -70,7 +70,10 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
         const n = base.items.findIndex(i => i._id === b.s.id), it = base.items[n]
         const r = edge < 0 ? trimItem(base, n, Math.max(it.in + a - b.a, 0), it.out) : trimItem(base, n, it.in, Math.max(it.out + z1 - b.b, it.in + 0.05)); lost = r.lost; live(r.cfg)
         if (edge < 0) { const q = placed()[n], by = p[n].off + q.a - p[n].a - q.off; setSlide(Math.abs(by) > 1e-3 && (by > 0 || n) ? { n, at: q.off, by } : null) }
-      } else if (b.s.kind === 'captions' || b.s.kind === 'comments') live(patch(base, b.s, { s: srcAt(p, o.item, a), e: srcAt(p, o.item, z1) }))
+      } else if (b.s.kind === 'captions' || b.s.kind === 'comments') {
+        const e = srcAt(p, o.item, z1), span = b.s.kind === 'captions' && (edge > 0 || o.span || o.e <= p[o.item].b + p[o.item].tail + 1e-3) ? spans(p, o.item, e) : undefined
+        live(patch(base, b.s, { s: srcAt(p, o.item, a), e, span }))
+      }
       else if (b.s.kind === 'overlays') {
         const n = base.items.findIndex(i => (i.overlays ?? []).some((q: any) => q._id === b.s.id)), q = base.items[n].overlays.find((v: any) => v._id === b.s.id)
         const t0 = edge > 0 ? q.t[0] : srcAt(p, n, a), t1 = edge < 0 ? q.t[1] : edge ? srcAt(p, n, Math.min(z1, tot)) : round(q.t[1] + t0 - q.t[0], 4), by = t0 - q.t[0]
