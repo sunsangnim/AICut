@@ -195,6 +195,7 @@ export class Player {
     for (const i of p) {
       if (T < i.off - 1.5 || T > i.off + i.dd + 0.05) continue
       const it = cfg.items[i.n], next = cfg.items[i.n + 1], on = isOn(i), id = key(i.n)
+      if (!on && T < i.off) this.warm(cfg, p, i)
       if (!on && live.has(id)) continue
       const v = this.vid(id, it.src, true), local = T - i.off - i.lead, t = clamp(local, 0, i.d)
       const running = this.playing && on && local >= 0 && local < i.d
@@ -225,6 +226,18 @@ export class Player {
       f.save(); f.beginPath(); f.rect(0, band, W, vh); f.clip(); f.drawImage(v.el, (W - w) / 2, band + (vh - h) / 2, w, h); f.restore()
     }
     return ready
+  }
+  /** 곧 나올 컷의 첫 화면에 있는 짤을 미리 그 자리에 맞춰 둔다 (컷이 바뀌는 순간 불러오면 잠깐 사라져 깜빡인다) */
+  private warm(cfg: typeof S.cfg, p: Placed[], i: Placed) {
+    for (const o of overlaysOn(cfg, p, i.n)) {
+      if (o.t[0] > i.a + 1 || o.t[1] <= i.a || (o.span && o.t[0] < i.a)) continue // 앞 컷에서 이어지는 짤은 지금 틀고 있는 그 영상이다
+      if (o.video) this.sync(this.vid(o._id, o.video, false), this.clipAt(o, Math.max(i.a, o.t[0])), false); else this.image(o.img)
+    }
+  }
+  /** 소스 시각 src 에 보여 줄 짤 영상의 자리. 다음 컷까지 이어지는 짤은 끝나면 처음부터 반복한다 */
+  private clipAt(o: any, src: number) {
+    const at = src - (o.video_t0 ?? 0), len = this.vids.get(o._id)?.el.duration ?? 0
+    return o.span && at > 0 && len > 0 && len < Infinity ? at % len : at
   }
   private clip(it: any, i: Placed, v: Vid, t: number, W: number, H: number, k: number, run: boolean, local: number) {
     const c = this.c, cfg = S.cfg, src = i.a + t, el = v.el, sw = el.videoWidth || 1920, sh = el.videoHeight || 1080
@@ -266,7 +279,7 @@ export class Player {
       const [o0, o1] = o.t
       if (src < o0 - 1 || src > o1) continue
       let pic: CanvasImageSource | null, pw = 0, ph = 0
-      if (o.video) { const ov = this.vid(o._id, o.video, false), at = src - (o.video_t0 ?? 0), len = ov.el.duration; this.sync(ov, o.span && at > 0 && len > 0 && len < Infinity ? at % len : at, run && src >= o0); pic = ov.el.readyState >= 2 && !ov.bad ? ov.el : null; pw = ov.el.videoWidth; ph = ov.el.videoHeight }
+      if (o.video) { const ov = this.vid(o._id, o.video, false); this.sync(ov, this.clipAt(o, src), run && src >= o0); pic = ov.el.readyState >= 2 && !ov.bad ? ov.el : null; pw = ov.el.videoWidth; ph = ov.el.videoHeight }
       else { const im = this.image(o.img); pic = im; pw = im?.naturalWidth ?? 0; ph = im?.naturalHeight ?? 0 }
       if (src >= o0 && o.back) { blurTo(1, { sigma: o.back.sigma }); c.globalAlpha = alpha * (1 - (o.back.dim ?? 0.45)); c.fillStyle = '#000'; c.fillRect(0, cfg.title_band ?? 300, W, cfg.video_h ?? H - (cfg.title_band ?? 300)); c.globalAlpha = alpha }
       if (src < o0 || !pic) continue

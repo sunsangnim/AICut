@@ -72,7 +72,8 @@ export function App() {
     addEventListener('keydown', k); addEventListener('focus', f); addEventListener('dragover', no); addEventListener('drop', no)
     return () => { removeEventListener('paste', paste); removeEventListener('keydown', k); removeEventListener('focus', f); removeEventListener('dragover', no); removeEventListener('drop', no) }
   }, [])
-  const openMenu = () => { api.settings().then(s => setRecent(s.recent)).catch(fail); setMenu(m => !m) }
+  // 지운 작업은 숨기기만 한다 (드라이브가 잠깐 빠진 것일 수도 있다)
+  const openMenu = () => { api.settings().then(async s => { const on = await Promise.all(s.recent.map((f: string) => api.exists(f))); setRecent(s.recent.filter((_: string, n: number) => on[n])) }).catch(fail); setMenu(m => !m) }
   const [panel, setPanel] = useState('monitor')
   const activate = (e: React.SyntheticEvent) => {
     const name = (e.target as HTMLElement).closest<HTMLElement>('[data-panel]')?.dataset.panel
