@@ -11,6 +11,8 @@ import { fontList } from './extras'
 import { CHANNEL, RULES, ROOT, SOURCES, TOOLS, WORKS } from './paths'
 import { getSettings, readJson, writeJson } from './project'
 import { isDoc } from '../core/image'
+import { hostsIn, hostsSaid } from '../core/net'
+import { knownHosts } from './net'
 import { killTree } from './worker'
 
 export interface Turn { who: AiId; session?: string; text: string; files: string[]; base: string; cfg: any; context: string; history?: string; kind?: 'image' }
@@ -111,6 +113,8 @@ export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
         cfg = await readJson(file)
         if (image ? !isDoc(cfg) : !Array.isArray(cfg.items) || cfg.items.some((i: any) => !i.src || !(i.out > i.in))) throw 0
       } catch { cfg = null; bad = 'AI가 쓴 편집 파일이 깨져 있어 반영하지 않았어요' }
+      const ok = new Set([...await knownHosts(), ...hostsIn([t.cfg, t.base, t.files]), ...hostsSaid(t.text)]), odd = [...hostsIn(cfg)].filter(h => !ok.has(h))
+      if (odd.length) { cfg = null; bad = `AI가 모르는 네트워크 컴퓨터(${odd.join(', ')})의 파일을 넣으려고 해서 반영하지 않았어요. 아는 곳이면 그 파일을 직접 끌어다 놓아 주세요` }
     }
     return { session: out.session, cfg, bad, stopped: me.stopped }
   } finally { running = null; await rm(file, { force: true }); if (ask) await rm(ask, { force: true }) }

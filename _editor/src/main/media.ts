@@ -4,6 +4,7 @@ import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { extname } from 'node:path'
 import { Readable } from 'node:stream'
+import { guard } from './net'
 
 const TYPES: Record<string, string> = {
   '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.mp3': 'audio/mpeg',
@@ -19,6 +20,7 @@ export function serveMedia() {
     const path = decodeURIComponent(new URL(req.url).pathname.slice(1))
     const type = TYPES[extname(path).toLowerCase()]
     if (!type) return new Response('지원하지 않는 파일', { status: 403 })
+    try { await guard(path) } catch { return new Response('허락하지 않은 네트워크 파일', { status: 403 }) }
     let size: number
     try { size = (await stat(path)).size } catch { return new Response('없는 파일', { status: 404 }) }
     const head: Record<string, string> = { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Access-Control-Allow-Origin': '*', 'Cross-Origin-Resource-Policy': 'cross-origin', 'Cache-Control': 'no-cache' }

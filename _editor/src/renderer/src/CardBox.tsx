@@ -24,8 +24,8 @@ export async function dressCards(before: Cfg, after: Cfg, note: (t: string) => v
       const card = tidy(o.card, was.get(o._id)), r = await draw(card, join(p.base, DIR)), had = !!o.img, k = keep(p.base, r)
       Object.assign(o, had ? { card, img: k.img } : { fade: [0, 0], back: BACK, ...o, card, ...k })
       if (meme) {
-        // AI가 적은 경로라서 확인한다: 네트워크 경로를 열면 로그인 정보가 새어 나갈 수 있다
-        if (typeof meme !== 'string' || /^[\\/]{2}/.test(meme) || /[\\/]_secrets[\\/]/i.test(meme) || !(isImage(meme) || isVideo(meme))) throw new Error(`짤로 쓸 수 없는 경로예요: ${meme}`)
+        // AI가 적은 경로라서 확인한다 (네트워크 경로는 main/net.ts 가 막는다)
+        if (typeof meme !== 'string' || /[\\/]_secrets[\\/]/i.test(meme) || !(isImage(meme) || isVideo(meme))) throw new Error(`짤로 쓸 수 없는 경로예요: ${meme}`)
         const kin = await layIn(join(p.base, meme), it, o.t, r.slot)
         it.overlays = it.overlays.filter((v: any) => v.card_of !== o._id); it.overlays.splice(it.overlays.indexOf(o) + 1, 0, { ...kin, _id: newId(), card_of: o._id })
       }

@@ -11,6 +11,7 @@ import type { AiId } from '../core/ai'
 import type { Pack, PathKey } from '../core/settings'
 import * as X from './extras'
 import { dropPack, packArgs, packs } from './packs'
+import { guard, trust } from './net'
 import * as P from './project'
 import * as U from './update'
 import * as W from './worker'
@@ -39,7 +40,7 @@ const api: Record<string, (...a: any[]) => any> = {
       properties: what === 'folder' ? ['openDirectory'] : ['files', 'image', 'font', 'effect', 'source'].includes(what) ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: what === 'font' ? [{ name: '글꼴', extensions: ['ttf', 'otf'] }] : what === 'effect' ? [{ name: '효과', extensions: ['mp4', 'mov', 'webm', 'mkv', 'm4v', 'json'] }] : what === 'source' ? [{ name: '소스', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'mov', 'webm', 'mkv', 'm4v', 'mp3', 'wav', 'm4a', 'ogg'] }] : what === 'exe' ? [{ name: '실행 파일', extensions: ['exe', 'cmd', 'js'] }] : what === 'text' ? [{ name: '글 파일', extensions: ['md', 'txt'] }] : what === 'project' ? [{ name: '편집 파일', extensions: ['json'] }] : what === 'files' ? [] : what === 'image' ? [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] : what === 'file' ? [{ name: '영상', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] : [],
     })
-    return r.filePaths
+    await trust(r.filePaths); return r.filePaths
   },
   ask: W.ask, cancel: W.cancel,
   job: (id: string, name: string, args: object) => W.job(id, name, args, e => win.webContents.send('job', id, e)),
@@ -88,6 +89,13 @@ const api: Record<string, (...a: any[]) => any> = {
   log: () => shell.openPath(W.logFile()),
 }
 
+const FREE = new Set(['ai', 'save', 'version', 'setSettings', 'setAi']) // 받은 경로를 열지 않는 일 (ai 는 답을 따로 검사한다)
+async function check(name: string, args: any[]) {
+  if (FREE.has(name)) return
+  await guard(args)
+  if (name === 'job' && args[1] === 'render') await guard(await P.readJson(args[2].spec)) // 렌더는 편집 파일을 직접 읽는다
+}
+
 if (!app.requestSingleInstanceLock()) app.quit()
 app.on('second-instance', () => { win?.restore(); win?.focus() })
 app.whenReady().then(async () => {
@@ -101,7 +109,7 @@ app.whenReady().then(async () => {
   })
   ipcMain.handle('api', async (e, name: string, args: any[]) => {
     if (e.senderFrame !== win.webContents.mainFrame || !Object.hasOwn(api, name)) throw new Error('허용되지 않은 요청')
-    try { return { ok: await api[name](...args) } } catch (x: any) { return { error: String(x?.message ?? x) } }
+    try { await check(name, args); return { ok: await api[name](...args) } } catch (x: any) { return { error: String(x?.message ?? x) } }
   })
   nativeTheme.themeSource = 'dark'
   win = new BrowserWindow({
