@@ -2,7 +2,7 @@ import './media'
 import { existsSync, statSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
-import { app, nativeTheme, BrowserWindow, dialog, ipcMain, protocol, shell } from 'electron'
+import { app, nativeTheme, BrowserWindow, dialog, ipcMain, protocol, screen, shell } from 'electron'
 import { runTurn, stopAi } from './ai'
 import { aiStatus, openAiWindow } from './ais'
 import { serveMedia } from './media'
@@ -113,7 +113,9 @@ app.whenReady().then(async () => {
     try { await check(name, args); return { ok: await api[name](...args) } } catch (x: any) { return { error: String(x?.message ?? x) } }
   })
   nativeTheme.themeSource = 'dark'
+  const want = process.env.AICUT_SCREEN, on = want ? screen.getAllDisplays().find(d => d.label.includes(want))?.workArea : null // 점검용: 이름이 맞는 모니터에 연다
   win = new BrowserWindow({
+    ...(on ? { x: on.x + Math.max(0, (on.width - 1600) >> 1), y: on.y + Math.max(0, (on.height - 960) >> 1) } : {}),
     icon: join(APP, 'assets', 'icon.ico'),
     width: 1600, height: 960, minWidth: 1000, minHeight: 640, backgroundColor: '#191919', title: 'AICut', autoHideMenuBar: true,
     webPreferences: { preload: join(APP, 'out', 'preload', 'index.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },

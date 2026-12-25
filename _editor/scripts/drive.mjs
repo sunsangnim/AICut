@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 const port = +(process.env.PORT ?? 9333), data = process.env.DATA ?? join(tmpdir(), 'aicut_test', 'profile' + port)
-const env = { ...process.env }; delete env.ELECTRON_RUN_AS_NODE
+const env = { AICUT_SCREEN: 'MSI', ...process.env }; // 시험 창을 띄울 모니터 이름
+delete env.ELECTRON_RUN_AS_NODE
 const p = spawn(process.env.EXE ?? resolve('node_modules/electron/dist/electron.exe'), [...(process.env.EXE ? [] : ['.']), '--disable-features=CalculateNativeWinOcclusion', `--remote-debugging-port=${port}`, `--user-data-dir=${data}`], { env })
 p.stderr.on('data', d => { if (/Error|error/.test(d) && !/DevTools|cache|GPU state/i.test(d)) console.log('[main]', String(d).trim().slice(0, 400)) })
 p.on('exit', (c, s) => console.log('앱 종료', c, s))
