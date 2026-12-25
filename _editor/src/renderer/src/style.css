@@ -79,6 +79,8 @@ main,footer,.lib,.chat { display:flex; flex-direction:column }
 .files { overflow:auto; flex:1; padding:0 5px }
 .file { display:flex; gap:9px; align-items:center; padding:5px 6px; border-bottom:1px solid #303031; cursor:pointer; user-select:none; min-height:31px }
 .file:hover { background:#373739 }
+.file.on { background:#24425f; box-shadow:inset 3px 0 var(--ac) }
+.lib .row.picked { font-size:12px } .lib .row.picked button { padding:4px 9px }
 .file img,.file video,.file button.ic { width:clamp(46px,25cqw,82px); height:clamp(35px,15cqw,50px); object-fit:contain; background:#151516; border-radius:3px; flex:none }
 .file img { pointer-events:none }
 .file .ic { color:#ebbf77; width:22px; display:grid; place-items:center; flex:none }

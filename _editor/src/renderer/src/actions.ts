@@ -116,7 +116,7 @@ export async function dropFiles(list: string[], T?: number, pos?: [number, numbe
 export function dropped(e: React.DragEvent): string[] {
   e.preventDefault()
   const own = e.dataTransfer.getData('application/x-source')
-  return own ? [own] : [...e.dataTransfer.files].map(f => window.bridge.pathOf(f)).filter(Boolean)
+  return own ? own.split('\n') : [...e.dataTransfer.files].map(f => window.bridge.pathOf(f)).filter(Boolean)
 }
 export function remove(s: Sel | null) {
   if (!s) return

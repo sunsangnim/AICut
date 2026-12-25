@@ -1,7 +1,7 @@
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, fileName, isAudio, isImage, isVideo, mediaUrl } from './api'
-import { addClip, dropFile, dropped } from './actions'
+import { addClip, dropFiles, dropped } from './actions'
 import { addAny, pickEffects, pickFonts, useExtras } from './extras'
 import { fail, load, S, set, useStore, placed } from './store'
 import { addFiles, I } from './image'
@@ -19,14 +19,29 @@ export function Library() {
   const root = roots.filter(r => dir.startsWith(r)).sort((a, b) => b.length - a.length)[0] ?? '', up = dir !== root && dir.slice(0, dir.lastIndexOf('\\'))
   const save = setFolders
   const listen = (p: string) => { const a = audio.current!; if (hear === p) { a.pause(); setHear(''); return } a.src = mediaUrl(p); a.play(); setHear(p) }
-  const use = (e: Entry) => {
-    if (e.dir) return setDir(e.path)
-    if (/\.json$/i.test(e.path)) return load(api.open(e.path))
-    if (I.on) return void addFiles([e.path])
+  const isWork = (e: Entry) => /\.json$/i.test(e.path)
+  const use = (e: Entry) => e.dir ? setDir(e.path) : isWork(e) ? load(api.open(e.path)) : insert([e.path])
+  const insert = (l: string[]) => {
+    if (I.on) return void addFiles(l)
     const m = S.sel?.kind === '_stamps' && S.cfg._stamps.find((x: any) => x._id === S.sel!.id), p = placed()
-    dropFile(e.path, m ? p[m.item].off + p[m.item].lead + m.t - p[m.item].a : player.T)
+    dropFiles(l, m ? p[m.item].off + p[m.item].lead + m.t - p[m.item].a : player.T)
   }
   const matches = list.filter(e => e.name.toLowerCase().includes(q.toLowerCase()))
+  // Ctrl+클릭은 하나씩, Shift+클릭은 마지막에 누른 것부터 그 줄까지. 고른 순서대로 들어간다
+  const [picked, setPicked] = useState<string[]>([]), from = useRef(''), can = (e: Entry) => !e.dir && !isWork(e)
+  useEffect(() => { setPicked([]); from.current = '' }, [dir, q])
+  const pick = (ev: React.MouseEvent, e: Entry) => {
+    if (e.dir) return setDir(e.path)
+    const ctrl = ev.ctrlKey || ev.metaKey
+    if (!can(e) || (!ctrl && !ev.shiftKey && (ev.target as Element).closest('button'))) return
+    const a = matches.findIndex(x => x.path === from.current), b = matches.indexOf(e)
+    if (ev.shiftKey && a >= 0) {
+      const l = matches.slice(Math.min(a, b), Math.max(a, b) + 1).filter(can).map(x => x.path); if (a > b) l.reverse()
+      return setPicked(ctrl ? [...new Set([...picked, ...l])] : l)
+    }
+    from.current = e.path
+    setPicked(!ctrl ? [e.path] : picked.includes(e.path) ? picked.filter(x => x !== e.path) : [...picked, e.path])
+  }
   return <div className={'lib' + (over ? ' over' : '')} onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }} onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false) }} onDrop={e => { setOver(false); if (e.dataTransfer.types.includes('Files')) add(dropped(e)) }}>
     <div className="ptitle"><span className="tab"><Icon name="library" />소스</span> <span className="mute">{matches.length}개</span></div>
     <div className="row"><select aria-label="소스 폴더" value={root} onChange={e => setDir(e.target.value)}>{roots.map(r => <option key={r} value={r}>{fileName(r)}</option>)}</select>
@@ -34,13 +49,14 @@ export function Library() {
       {menu && <div className="menu"><button onClick={async () => add(await api.pick('source'))}>소스 파일<small>지금 연 폴더로 복사해요</small></button><button onClick={async () => add(await api.pick('folder'))}>소스 폴더<small>폴더를 목록에 등록해요</small></button><button onClick={pickFonts}>글꼴<small>ttf, otf</small></button><button onClick={pickEffects}>효과<small>배경을 뺀 효과 영상, 효과 파일</small></button></div>}
       {roots.length > 1 && <button aria-label="폴더 목록에서 빼기" title="목록에서 빼기 (파일은 그대로)" onClick={() => { const n = roots.filter(r => r !== root); save(n); setDir(n[0]) }}><Icon name="close" size={14} /></button>}</div>
     <label className="search"><Icon name="search" /><input aria-label="소스 찾기" placeholder="이 폴더에서 찾기" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => e.stopPropagation()} /></label>
-    <div className="files">
+    {picked.length > 1 && <div className="row picked"><span className="grow">{picked.length}개 골랐어요</span><button className="primary" title="재생 위치에 고른 순서대로 넣기" onClick={() => insert(picked)}>넣기</button><button onClick={() => setPicked([])}>해제</button></div>}
+    <div className="files" onClick={e => { if (e.target === e.currentTarget) setPicked([]) }}>
       {up && <div className="file" onClick={() => setDir(up)}><Icon name="back" />{fileName(up)}</div>}
       {!matches.length && <p className="hint">{gone ? '이 폴더를 찾지 못했어요. 폴더 버튼으로 다시 등록하거나 설정의 경로를 확인해 주세요.' : q ? '이름이 맞는 소스가 없어요.' : '폴더가 비어 있어요. 파일을 여기로 끌어다 놓으면 들어가요.'}</p>}
-      {matches.map(e => <div key={e.path} className="file" title={e.dir ? e.name : `${e.name}\n두 번 누르거나 끌어서 넣기`} draggable={!e.dir}
-        onDragStart={d => { d.dataTransfer.setData('application/x-source', e.path); d.dataTransfer.effectAllowed = 'copy' }} onClick={() => e.dir && setDir(e.path)} onDoubleClick={() => !e.dir && use(e)}>
-        {e.dir ? <span className="ic"><Icon name="folder" size={19} /></span> : isImage(e.path) ? <img loading="lazy" src={mediaUrl(e.path)} /> : isAudio(e.path) ? <button className="ic" aria-label={hear === e.path ? '멈추기' : '미리 듣기'} title={hear === e.path ? '멈추기' : '미리 듣기'} onClick={() => listen(e.path)} onDoubleClick={x => x.stopPropagation()}><Icon name={hear === e.path ? 'stop' : 'play'} /></button> : isVideo(e.path) && !e.big ? <video preload="metadata" muted src={mediaUrl(e.path) + '#t=0.5'} onMouseEnter={x => x.currentTarget.play().catch(() => {})} onMouseLeave={x => x.currentTarget.pause()} /> : <span className="ic"><Icon name={isVideo(e.path) ? 'video' : 'doc'} /></span>}
-        <span className="nm">{e.name}{!e.dir && <small>{isVideo(e.path) ? '영상' : isAudio(e.path) ? '소리' : isImage(e.path) ? '이미지' : '작업'} · {e.name.split('.').pop()?.toUpperCase()}</small>}</span>{isVideo(e.path) && <button className="mini" title="맨 뒤에 컷으로 붙이기" onClick={() => addClip(e.path)}>컷</button>}</div>)}
+      {matches.map(e => <div key={e.path} className={picked.includes(e.path) ? 'file on' : 'file'} aria-selected={picked.includes(e.path)} title={e.dir ? e.name : `${e.name}\n두 번 누르거나 끌어서 넣기\nCtrl, Shift 를 누르고 누르면 여러 개 고르기`} draggable={!e.dir}
+        onDragStart={d => { const l = picked.includes(e.path) ? picked : [e.path]; if (l !== picked) setPicked(l); d.dataTransfer.setData('application/x-source', l.join('\n')); d.dataTransfer.effectAllowed = 'copy' }} onClick={ev => pick(ev, e)} onDoubleClick={ev => !e.dir && !ev.ctrlKey && !ev.shiftKey && use(e)}>
+        {e.dir ? <span className="ic"><Icon name="folder" size={19} /></span> : isImage(e.path) ? <img loading="lazy" src={mediaUrl(e.path)} /> : isAudio(e.path) ? <button className="ic" aria-label={hear === e.path ? '멈추기' : '미리 듣기'} title={hear === e.path ? '멈추기' : '미리 듣기'} onClick={x => { if (!x.ctrlKey && !x.shiftKey) listen(e.path) }} onDoubleClick={x => x.stopPropagation()}><Icon name={hear === e.path ? 'stop' : 'play'} /></button> : isVideo(e.path) && !e.big ? <video preload="metadata" muted src={mediaUrl(e.path) + '#t=0.5'} onMouseEnter={x => x.currentTarget.play().catch(() => {})} onMouseLeave={x => x.currentTarget.pause()} /> : <span className="ic"><Icon name={isVideo(e.path) ? 'video' : 'doc'} /></span>}
+        <span className="nm">{e.name}{!e.dir && <small>{isVideo(e.path) ? '영상' : isAudio(e.path) ? '소리' : isImage(e.path) ? '이미지' : '작업'} · {e.name.split('.').pop()?.toUpperCase()}</small>}</span>{isVideo(e.path) && <button className="mini" title="맨 뒤에 컷으로 붙이기" onClick={x => { if (!x.ctrlKey && !x.shiftKey) addClip(e.path) }}>컷</button>}</div>)}
     </div><audio ref={audio} onEnded={() => setHear('')} />
   </div>
 }
