@@ -420,3 +420,4 @@ select.fonts { max-width:170px } .insp select.fonts { height:26px; padding:2px 4
 .cross::after { top:50%; left:0; right:0; margin-top:-.5px; border-top:1px dashed #ff2d2d }
 .cross.hx::before { border-left:2px solid #ff2d2d; margin-left:-1px; opacity:1 }
 .cross.hy::after { border-top:2px solid #ff2d2d; margin-top:-1px; opacity:1 }
+.settle .bar,.settle .wave,.settle .stamp { transition:left .18s ease-out }

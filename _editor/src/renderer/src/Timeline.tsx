@@ -16,6 +16,9 @@ function Position() { return <b className="position">{clock(useTime())}</b> }
 export function Timeline({ range, setRange }: { range: [number, number] | null; setRange: (r: [number, number] | null) => void }) {
   const cfg = useStore(s => s.cfg), sel = useStore(s => s.sel), info = useStore(s => s.info), base = useStore(s => s.project?.base)
   const labels = useRef<HTMLDivElement>(null), wrap = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), [z, setZ] = useState(18), [durs, setDurs] = useState<Record<string, number>>({})
+  // 컷의 왼쪽 끝을 끄는 동안: 그 컷부터 뒤를 by 초만큼 밀어 그려서, 왼쪽 끝이 마우스를 따라오고 오른쪽은 제자리에 있게 한다. 놓으면 빈자리가 당겨진다
+  const [slide, setSlide] = useState<{ n: number; at: number; by: number } | null>(null), [settle, setSettle] = useState(false)
+  const px = (t: number, n?: number) => (slide && (n != null ? n >= slide.n : t >= slide.at - 1e-3) ? t + slide.by : t) * z
   const p = placed(), tot = p.length ? p.at(-1)!.off + p.at(-1)!.dd : 0, miss = new Set(info?.missing ?? [])
   useEffect(() => player?.onTime(t => {
     if (!head.current || !wrap.current) return
@@ -42,7 +45,7 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
   for (const b of [...bars].sort((x, y) => x.a - y.a)) { let l = 0; while (l < 3 && (ends[`${b.row}/${l}`] ?? -1) > b.a + 0.01) l++; ends[`${b.row}/${l}`] = b.b; lane.set(b.s.id, l) }
   const lanes = ROWS.map((_, r) => Math.max(1, ...bars.filter(b => b.row === r).map(b => lane.get(b.s.id)! + 1)))
 
-  const X = (e: { clientX: number }) => { const r = wrap.current!.getBoundingClientRect(); return Math.max((e.clientX - r.left + wrap.current!.scrollLeft) / z, 0) }
+  const rawX = (e: { clientX: number }) => (e.clientX - wrap.current!.getBoundingClientRect().left + wrap.current!.scrollLeft) / z, X = (e: { clientX: number }) => Math.max(rawX(e), 0)
   const near = (t: number, skip: string, free: boolean) => { // 재생 위치·스탬프·다른 항목 끝에 붙는다 (Alt 는 자유롭게)
     if (free) return t
     const pts = [player.T, 0, tot, ...(cfg._stamps ?? []).filter((m: any) => p[m.item]).map((m: any) => p[m.item].off + p[m.item].lead + m.t - p[m.item].a), ...bars.filter(b => b.s.id !== skip).flatMap(b => [b.a, b.b])]
@@ -53,7 +56,7 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
     e.stopPropagation(); e.preventDefault(); (document.activeElement as HTMLElement)?.blur?.(); set({ sel: b.s })
     const x0 = X(e); let on = false, base = S.cfg, lost: string[] = []
     const move = (m: PointerEvent) => {
-      const d = X(m) - x0
+      const d = (b.s.kind === 'items' && edge < 0 ? rawX(m) : X(m)) - x0 // 첫 컷의 잘린 앞부분도 왼쪽으로 끌어 되살릴 수 있게
       if (!on) { if (Math.abs(d) * z < 3) return; on = true; hold(); base = S.cfg }
       const f = m.altKey, len = b.b - b.a
       let a = b.a, z1 = b.b
@@ -65,6 +68,7 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
         if (!edge) return
         const n = base.items.findIndex(i => i._id === b.s.id), it = base.items[n]
         const r = edge < 0 ? trimItem(base, n, Math.max(it.in + a - b.a, 0), it.out) : trimItem(base, n, it.in, Math.max(it.out + z1 - b.b, it.in + 0.05)); lost = r.lost; live(r.cfg)
+        if (edge < 0) { const by = p[n].dd - placed()[n].dd; setSlide(by > 0 || n ? { n, at: p[n].off, by } : null) }
       } else if (b.s.kind === 'captions' || b.s.kind === 'comments') live(patch(base, b.s, { s: srcAt(p, o.item, a), e: srcAt(p, o.item, z1) }))
       else if (b.s.kind === 'overlays') {
         const n = base.items.findIndex(i => (i.overlays ?? []).some((q: any) => q._id === b.s.id)), q = base.items[n].overlays.find((v: any) => v._id === b.s.id)
@@ -76,7 +80,7 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
       else if (edge < 0) live(patch(base, b.s, { at: round(a), t: undefined, item: undefined, from: round(Math.max((o.from ?? 0) + a - b.a, 0)), ...(o.dur ? { dur: round(o.dur - (a - b.a)) } : {}), _lost: undefined }))
       else live(patch(base, b.s, { at: round(a), t: undefined, item: undefined, _lost: undefined }))
     }
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (on) { drop(); if (lost.length) toast(`장면이 잘려 나간 항목이 있어요: ${lost.join(', ')}`) } }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (on) { if (edge < 0 && b.s.kind === 'items') { setSlide(null); setSettle(true); setTimeout(() => setSettle(false), 220) } drop(); if (lost.length) toast(`장면이 잘려 나간 항목이 있어요: ${lost.join(', ')}`) } }
     addEventListener('pointermove', move); addEventListener('pointerup', up)
   }
   const scrub = (e: React.PointerEvent) => {
@@ -103,23 +107,23 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
     observer.observe(wrap.current!)
     return () => observer.disconnect()
   }, [])
-  const step = [0.1, 0.5, 1, 2, 5, 10, 30, 60, 300].find(s => s * z > 60) ?? 600, full = Math.max(tot * z + 200, 400, viewport)
+  const step = [0.1, 0.5, 1, 2, 5, 10, 30, 60, 300].find(s => s * z > 60) ?? 600, full = Math.max((tot + Math.max(slide?.by ?? 0, 0)) * z + 200, 400, viewport)
   return <div className="timeline">
     <div className="rows" ref={labels}><Position />{ROWS.map((r, i) => <div key={r[0]} style={{ top: Y[i], height: r[1] }}><Icon name={(['video','caption','image','music','sound'] as const)[i]} size={15} /><span>{r[0]}</span></div>)}</div>
     <div className="tracks" ref={wrap} onScroll={e => {
       if (labels.current) labels.current.style.transform = `translateY(-${e.currentTarget.scrollTop}px)`
     }} onDragOver={e => e.preventDefault()} onDrop={e => { const y = e.clientY - wrap.current!.getBoundingClientRect().top, t = Math.min(X(e), Math.max(tot - 0.05, 0)); dropFiles(dropped(e), t, undefined, y < Y[1]) }}>
-      <div className="inner" style={{ width: full, height: Y[5] }} onPointerDown={scrub} onDoubleClick={e => { const y = e.clientY - wrap.current!.getBoundingClientRect().top; if (e.target === e.currentTarget && y > Y[1] && y < Y[2]) addCaption(X(e)) }}>
+      <div className={settle ? 'inner settle' : 'inner'} style={{ width: full, height: Y[5] }} onPointerDown={scrub} onDoubleClick={e => { const y = e.clientY - wrap.current!.getBoundingClientRect().top; if (e.target === e.currentTarget && y > Y[1] && y < Y[2]) addCaption(X(e)) }}>
         {Array.from({ length: Math.ceil(full / z / step) }, (_, i) => <span key={i} className="tick" style={{ left: i * step * z, width: Math.min(step * z, full - i * step * z), '--minor': `${step * z / 10}px` } as React.CSSProperties}>{step < 1 ? (i * step).toFixed(1) : clock(i * step).replace(/\.00$/, '')}</span>)}
         {ROWS.map((r, i) => <div key={i} className="lane" style={{ top: Y[i], height: r[1] }} />)}
         {base && tot > 0 && !cfg.captions?.length && <span className="laneHint" style={{ top: Y[1] }}>두 번 눌러 자막을 넣거나 자막 초안을 만들어 보세요.</span>}
         {range && <div className="range" style={{ left: range[0] * z, width: (range[1] - range[0]) * z }} />}
         {bars.map(b => { const n = lanes[b.row], h = (ROWS[b.row][1] - 4) / n; return <div key={b.s.id} title={b.label} className={`bar k-${b.s.kind} ${b.cls ?? ''}${sel?.id === b.s.id ? ' on' : ''}`}
-          style={{ left: b.a * z, width: Math.max((b.b - b.a) * z - 1, 4), top: Y[b.row] + 2 + lane.get(b.s.id)! * h, height: h - 1, fontSize: n > 1 ? 9 : 11, lineHeight: `${Math.min(17, h - 3)}px` }}
+          style={{ left: px(b.a, b.s.kind === 'items' ? cfg.items.findIndex(i => i._id === b.s.id) : undefined), width: Math.max((b.b - b.a) * z - 1, 4), top: Y[b.row] + 2 + lane.get(b.s.id)! * h, height: h - 1, fontSize: n > 1 ? 9 : 11, lineHeight: `${Math.min(17, h - 3)}px` }}
           onPointerDown={e => grab(e, b, 0)} onDoubleClick={() => player.seek(b.a)}>
           {b.edges && (b.b - b.a) * z > 14 && <><i className="l" onPointerDown={e => grab(e, b, -1)} /><i className="r" onPointerDown={e => grab(e, b, 1)} /></>}<span>{(b.b - b.a) * z >= 27 && h >= 12 ? b.label : null}</span></div> })}
-        {base && cfg.items.map((it, n) => <Wave key={it._id} src={join(base, it.src)} a={p[n].a} b={p[n].b} x={(p[n].off + p[n].lead) * z} z={z} y={Y[4]} h={ROWS[4][1]} />)}
-        {(cfg._stamps ?? []).map((m: any, n: number) => p[m.item] && <div key={m._id} className={'stamp' + (sel?.id === m._id ? ' on' : '')} style={{ left: (p[m.item].off + p[m.item].lead + m.t - p[m.item].a) * z, height: Y[5] }}
+        {base && cfg.items.map((it, n) => <Wave key={it._id} src={join(base, it.src)} a={p[n].a} b={p[n].b} x={px(p[n].off + p[n].lead, n)} z={z} y={Y[4]} h={ROWS[4][1]} />)}
+        {(cfg._stamps ?? []).map((m: any, n: number) => p[m.item] && <div key={m._id} className={'stamp' + (sel?.id === m._id ? ' on' : '')} style={{ left: px(p[m.item].off + p[m.item].lead + m.t - p[m.item].a), height: Y[5] }}
           onPointerDown={e => { e.stopPropagation(); set({ sel: { kind: '_stamps', id: m._id } }); player.seek(p[m.item].off + p[m.item].lead + m.t - p[m.item].a) }}><span>{n + 1}</span></div>)}
         <div className="playhead" ref={head} style={{ height: Y[5] }} />
       </div>
