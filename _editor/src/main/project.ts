@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, join, relative, resolve } from 'node:path'
+import { basename, dirname, extname, join, relative, resolve, isAbsolute } from 'node:path'
 import { app } from 'electron'
 import { fill, type Settings } from '../core/settings'
 import { libraryOf, WORKS } from './paths'
@@ -47,7 +47,7 @@ const hash = async (p: string) => createHash('sha1').update(await readFile(p)).d
 /** 쓴 소스를 작업 폴더로 복사하고 compose 에 적을 상대 경로를 준다. 이미 그 안에 있으면 그대로. */
 export async function bring(base: string, src: string, folder: string) {
   const rel = relative(base, src)
-  if (!rel.startsWith('..') && !/^[a-z]:/i.test(rel)) return slash(rel)
+  if (!rel.startsWith('..') && !isAbsolute(rel)) return slash(rel)
   const dir = join(base, folder); await mkdir(dir, { recursive: true })
   const ext = extname(src), name = basename(src, ext)
   for (let k = 1; ; k++) {

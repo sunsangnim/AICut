@@ -943,9 +943,9 @@ def render(cfg, base, stem, part=None, progress=None):
         for k, ov in enumerate(it.get("overlays", [])):
             bk = ov.get("back")
             if bk:
-                en, dim = f"enable='between(t,{ov['t'][0] - a:.3f},{ov['t'][1] - a:.3f})'", bk.get("dim", 0.45)
+                en, dim = f"enable='between(t,{ov['t'][0] - a:.3f},{ov['t'][1] - a:.3f})'", f"{min(1, max(0, float(bk.get('dim', 0.45)))):.4f}"
                 graph.append(f"[{cur}]split[ga{i}_{k}][gb{i}_{k}]")
-                graph.append(f"[gb{i}_{k}]crop={W}:{vh}:0:{band},gblur=sigma={bk.get('sigma', 22)}:{en},"
+                graph.append(f"[gb{i}_{k}]crop={W}:{vh}:0:{band},gblur=sigma={min(200, max(0, float(bk.get('sigma', 22)))):.3f}:{en},"
                              f"lutyuv=y='16+(val-16)*{dim}':u='128+(val-128)*{dim}':v='128+(val-128)*{dim}':{en}[gc{i}_{k}]")
                 graph.append(f"[ga{i}_{k}][gc{i}_{k}]overlay=0:{band}:{en}[gd{i}_{k}]")
                 cur = f"gd{i}_{k}"

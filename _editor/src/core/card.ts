@@ -8,7 +8,12 @@ export function inSlot([x0, y0, x1, y1]: number[], w: number, h: number) {
   return { x: Math.round((x0 + x1 - W) / 2), y: Math.round((y0 + y1 - h * s) / 2), w: W }
 }
 /** 익명은 가릴 이름이 없다 */
-export const hides = (name = '') => !!name.trim() && !/^익명/.test(name.trim())
+export const hides = (name = '') => !!name.trim() && !/^익명(의 ?후원자)?$/.test(name.trim())
+/** 저장할 카드. mosaic 은 기본과 다르게 고른 때만 남기고, 이름이 바뀌었는데 mosaic 이 그대로면 새 이름으로 다시 정한다 (옛 선택 때문에 새 이름이 드러나지 않게) */
+export function tidy(card: Card, was?: Card): Card {
+  const { mosaic: m, ...c } = card
+  return m == null || m === hides(c.name) || (was && was.name !== c.name && was.mosaic === m) ? c : { ...c, mosaic: m }
+}
 const eq = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b)
 /** AI가 새로 넣거나 고쳐서 그림을 다시 그려야 하는 카드: [컷 번호, overlay] */
 export function stale(before: Cfg, after: Cfg): [number, any][] {
