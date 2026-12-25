@@ -15,7 +15,7 @@ electronLanguages: [ko, en-US]
 win:
   target: nsis
   icon: assets/icon.ico
-  artifactName: AICut-설치-${version}.${ext}
+  artifactName: AICut-Setup-${version}.${ext}
 nsis:
   oneClick: false
   perMachine: false

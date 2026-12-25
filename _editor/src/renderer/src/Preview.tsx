@@ -108,10 +108,10 @@ export function CapInput({ s, done }: { s: Sel; done?: () => void }) {
     }} />
 }
 export function Transport({ lat, setLat }: { lat: number; setLat: (n: number) => void }) {
-  const T = useTime(), [, tick] = useState(0); useStore(s => s.cfg)
+  const T = useTime(), [on, setOn] = useState(false), [, tick] = useState(0); useEffect(() => player?.onTime(() => setOn(player.playing)), []); useStore(s => s.cfg)
   const p = placed(), tot = p.length ? p.at(-1)!.off + p.at(-1)!.dd : 0
   return <div className="transport">
-    <button className="play" aria-label={player?.playing ? '일시 정지' : '재생'} title="재생/정지 (Space)" onClick={() => player.toggle()}><Icon name={player?.playing ? 'pause' : 'play'} size={18} /></button>
+    <button className="play" aria-label={on ? '일시 정지' : '재생'} title="재생/정지 (Space)" onClick={() => player.toggle()}><Icon name={on ? 'pause' : 'play'} size={18} /></button>
     <div className="time"><b>{clock(T)}</b><span>{clock(tot)}</span></div>
     <div className="settings"><select value={player?.rate ?? 1} title="재생 속도" onChange={e => { player.setRate(+e.target.value); tick(n => n + 1) }}>{[0.25, 0.5, 0.75, 1, 1.5, 2].map(r => <option key={r} value={r}>{r}배</option>)}</select>
     <label className="mute" title="스탬프를 누르는 반응이 늦는 만큼 앞당겨요">반응 보정 <input type="number" step={10} min={0} max={500} value={lat} onChange={e => setLat(+e.target.value)} />ms</label></div>
