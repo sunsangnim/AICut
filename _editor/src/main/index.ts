@@ -12,6 +12,7 @@ import type { Pack, PathKey } from '../core/settings'
 import * as X from './extras'
 import { dropPack, packArgs, packs } from './packs'
 import { guard, trust } from './net'
+import { keepPlace, lastPlace } from './place'
 import * as P from './project'
 import * as U from './update'
 import * as W from './worker'
@@ -114,12 +115,15 @@ app.whenReady().then(async () => {
   })
   nativeTheme.themeSource = 'dark'
   const want = process.env.AICUT_SCREEN, on = want ? screen.getAllDisplays().find(d => d.label.includes(want))?.workArea : null // 점검용: 이름이 맞는 모니터에 연다
+  const last = on ? null : lastPlace()
   win = new BrowserWindow({
     ...(on ? { x: on.x + Math.max(0, (on.width - 1600) >> 1), y: on.y + Math.max(0, (on.height - 960) >> 1) } : {}),
     icon: join(APP, 'assets', 'icon.ico'),
-    width: 1600, height: 960, minWidth: 1000, minHeight: 640, backgroundColor: '#191919', title: 'AICut', autoHideMenuBar: true,
+    width: 1600, height: 960, minWidth: 1000, minHeight: 640, backgroundColor: '#191919', title: 'AICut', autoHideMenuBar: true, ...last?.bounds,
     webPreferences: { preload: join(APP, 'out', 'preload', 'index.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   })
+  if (last?.max) win.maximize()
+  keepPlace(win)
   win.on('query-session-end', () => U.leave()) // 윈도우가 꺼지는 중에 설치를 시작하면 앱이 망가질 수 있다
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', e => e.preventDefault())
