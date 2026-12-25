@@ -5,6 +5,7 @@ import { addClip, dropFile, draft, lastWide, onAskRange, remove, render, split, 
 import { CardBox, openCard } from './CardBox'
 import { Camera } from './Camera'
 import { Chat } from './Chat'
+import { GetButton } from './Download'
 import * as Img from './image'
 import { ImagePanel } from './ImagePanel'
 import { ImageStage, ImageTop } from './ImageStage'
@@ -84,7 +85,7 @@ export function App() {
       {menu && <div className="menu"><button onClick={async () => { const [f] = await api.pick('project'); if (f) load(api.open(f)) }}>파일에서 고르기…</button>{recent.map(f => <button key={f} title={f} onClick={() => load(api.open(f))}>{fileName(f).replace('.compose.json', '')}<small>{f.split('\\').at(-3)}</small></button>)}</div>}
       <b title={project?.stem}>{project?.stem}</b>{project && <span className="saved">{!saving && <Icon name="check" size={14} />}{saving ? '저장 중' : '자동 저장됨'}</span>}<span className="grow" />
       <div className="jobs" aria-live="polite">{jobs.map(j => <span key={j.id} className="job">{j.label}{j.stage && ` · ${j.stage}`}{j.progress != null && <><progress value={j.progress} /> {Math.round(j.progress * 100)}%</>}<button onClick={() => api.cancel(j.id)}>취소</button></span>)}</div>
-      <button onClick={async () => { const [f] = await api.pick('file'); if (f) addClip(f) }}><Icon name="video" />영상 불러오기</button><UpdateButton /><button aria-label="설정" title="설정 (Ctrl+,)" onClick={() => openSettings('general')}><Icon name="gear" /></button>
+      <button onClick={async () => { const [f] = await api.pick('file'); if (f) addClip(f) }}><Icon name="video" />영상 불러오기</button><GetButton /><UpdateButton /><button aria-label="설정" title="설정 (Ctrl+,)" onClick={() => openSettings('general')}><Icon name="gear" /></button>
     </header>
     <aside data-panel="sources"><Library key={String(first)} /></aside><Split on={setL} dir={1} />
     <main data-panel="monitor" className={img ? 'img' : ''}>

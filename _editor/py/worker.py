@@ -270,9 +270,15 @@ def job_align(q):
     build(q["cfg"], q["base"], compute=True)
 
 
+def job_download(q):
+    """주소로 받기. 받는 도구는 이 PC 의 _tools 에 따로 둔 것만 쓴다 (설치 파일에는 없다)."""
+    import aicut_download as D
+    return D.info(q) if q.get("ask") else D.clean(q) if q.get("clean") else D.run(q, send)
+
+
 def job_render(q):
     spec = Path(q["spec"])
-    cfg, part = json.loads(spec.read_text(encoding="utf-8")), q.get("part")
+    cfg, part = q["cfg"], q.get("part")
     try:
         C.render(cfg, spec.parent, q["stem"], part=part, progress=lambda t: send({"progress": t}))
     finally:

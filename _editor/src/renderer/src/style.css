@@ -438,3 +438,9 @@ select.fonts { max-width:170px } .insp select.fonts { height:26px; padding:2px 4
 .cardview canvas { left:0; width:100%; filter:blur(8px) brightness(.45) }
 .cardview.over { outline:2px solid var(--ac) }
 .slot { display:grid; place-items:center; border:1px dashed #aaa; color:#ccc; font-size:12px; box-sizing:border-box; text-align:center }
+.get { width:min(560px,94vw) }
+.get p { margin:0 }
+.get p.bad,.get .warn { color:#f0b45f }
+.get .found { display:grid; gap:5px; padding:11px 12px; border:1px solid var(--ln); border-radius:5px; overflow-wrap:anywhere }
+.get .check { display:flex; align-items:center; gap:8px; margin:0 }
+.get .found b { border:0; margin:0; padding:0 }

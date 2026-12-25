@@ -2,6 +2,8 @@ import { AIS, type AiId, linkPaths, plainLinks } from '../../core/ai'
 import { AiIcon } from './AiIcon'
 import { C, connected, openSettings, setWho, usePrefs } from './prefs'
 import { dressCards } from './CardBox'
+import { askedToGet } from '../../core/download'
+import { canGet, openGet } from './Download'
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { ensureIds, merge3, same } from '../../core/merge'
@@ -49,6 +51,7 @@ export function Chat() {
   }
   const send = async () => {
     const q = text.trim(); if ((!q && !files.length) || busy) return
+    const link = canGet && !files.length && askedToGet(q); if (link) { setText(''); return openGet(link) } // 받기는 AI를 거치지 않는다
     if (!project) return toast('먼저 위의 작업 열기나 새 작업으로 작업을 열어 주세요. 쓴 글은 그대로 남아 있어요', true)
     if (!who) { toast('먼저 AI를 연결해 주세요. 쓴 글은 그대로 남아 있어요', true); return openSettings('ai') }
     const img = Img.I.on && Img.I.file, base: any = img ? Img.I.doc : S.cfg, my = files, w = now.current = who, s = sess.current[w] ?? { seen: 0 }, log = [...msgs, { who: 'me' as const, text: q, files: my }]

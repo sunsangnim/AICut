@@ -1,0 +1,49 @@
+// 주소로 받기: 받는 도구(_tools/aicut_download.py)를 따로 둔 PC 에서만 보인다
+import { useEffect, useState } from 'react'
+import { linkIn } from '../../core/download'
+import { addClip } from './actions'
+import { api, clock } from './api'
+import { Icon } from './Icon'
+import { fail, runJob, S, set, toast } from './store'
+
+export let canGet = false
+let open: (url: string) => void = () => {}, running = ''
+export const openGet = (url = '') => open(url)
+const where = async () => `${(await api.paths()).now.channel}\\편집소스`
+const gb = (n: number) => n >= 1e9 ? `${(n / 1e9).toFixed(n < 1e10 ? 1 : 0)}GB` : `${Math.round(n / 1e6)}MB`
+
+async function get(v: any, url: string, height: number, put: boolean) {
+  const spec = S.project?.spec
+  running = v.title
+  try {
+    const r = await runJob('download', `받는 중 · ${v.title.length > 16 ? v.title.slice(0, 16) + '…' : v.title}`, { url, height, root: await where() }, 1)
+    // 오래 걸리는 일이라 직접 닫을 때까지 알림을 남겨 둔다
+    set({ toasts: [...S.toasts, { id: -Date.now(), text: `${r.had ? '이미 받아 둔 영상이에요' : '다 받았어요'}: ${v.title}`, bad: false, path: r.out }] })
+    if (put && S.project?.spec === spec) await addClip(r.out)
+  } catch (e: any) { fail(e); if (/취소했어요/.test(e?.message)) await api.job('clean' + Date.now(), 'download', { url, root: await where(), clean: true }).catch(() => {}) } finally { running = '' }
+}
+
+export function GetButton() {
+  const [on, setOn] = useState(false), [url, setUrl] = useState<string | null>(null)
+  useEffect(() => { api.canGet().then(v => { canGet = v; setOn(v) }).catch(() => {}); open = setUrl; return () => { open = () => {} } }, [])
+  return !on ? null : <><button title="치지직 다시보기·클립, 유튜브" onClick={() => setUrl('')}><Icon name="download" />주소로 받기</button>{url !== null && <Box first={url} done={() => setUrl(null)} />}</>
+}
+function Box({ first, done }: { first: string; done: () => void }) {
+  const [text, setText] = useState(first), url = linkIn(text), [v, setV] = useState<any>(null), [bad, setBad] = useState(''), [height, setHeight] = useState(1080), [put, setPut] = useState(true)
+  useEffect(() => {
+    setV(null); setBad(''); if (!url) return
+    let on = true; const id = 'get' + Date.now()
+    const t = setTimeout(async () => { try { const r = await api.job(id, 'download', { url, height, root: await where(), ask: true }); if (on) setV(r) } catch (e: any) { if (on) setBad(String(e?.message ?? e)) } }, 300)
+    return () => { on = false; clearTimeout(t); api.cancel(id) }
+  }, [url, height])
+  const long = v?.kind === 'replay', go = () => { if (!v) return; if (running) return toast(`"${running}"을 받는 중이에요. 끝나면 받아 주세요`, true); get(v, url, height, !long && (put || !!v.have)); done() }
+  return <div className="modal" onKeyDown={e => { if (e.key === 'Escape') done() }}><div className="create get" role="dialog" aria-label="주소로 받기"><h3>주소로 받기</h3>
+    <label htmlFor="geturl">영상 주소</label><input id="geturl" autoFocus value={text} placeholder="치지직 다시보기·클립, 유튜브 주소" onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) go() }} />
+    {text.trim() && !url && <p className="mute">치지직 다시보기, 치지직 클립, 유튜브 영상 주소만 받을 수 있어요</p>}
+    {url && !v && !bad && <p className="mute" role="status">영상을 확인하는 중…</p>}{bad && <p className="bad">{bad}</p>}
+    {v && <div className="found"><b>{v.title}</b><span className="mute">{[v.by, v.dur && clock(v.dur).replace(/\.\d+$/, ''), v.size && `약 ${gb(v.size)}`, `남은 공간 ${gb(v.free)}`].filter(Boolean).join(' · ')}</span>
+      <span className="mute">저장: {v.dir}</span>{v.have ? <span>이미 받아 둔 영상이에요</span> : v.note && <span>{v.note}</span>}{v.warn && <span className="warn">{v.warn}</span>}</div>}
+    {/youtu/i.test(url) && <label className="check">화질 <select value={height} onChange={e => setHeight(+e.target.value)}><option value={2160}>4K까지</option><option value={1080}>1080p</option><option value={720}>720p</option></select></label>}
+    {v && !long && !v.have && <label className="check"><input type="checkbox" checked={put} onChange={e => setPut(e.target.checked)} />다 받으면 작업에 넣기</label>}
+    <div className="row"><span className="mute">받는 동안 편집해도 돼요. 앱을 끄면 멈춰요</span><span className="grow" /><button onClick={done}>닫기</button>{v?.have && <button onClick={() => api.reveal(v.have)}>폴더에서 보기</button>}{!(long && v.have) && <button className="primary" disabled={!v} onClick={go}>{v?.have ? '작업에 넣기' : '받기'}</button>}</div></div></div>
+}

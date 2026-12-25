@@ -5,6 +5,7 @@ const paths = {
   folder: 'M3 19V5h7l2 2h9v12Z M3 10h18',
   plus: 'M5 12h14M12 5v14',
   down: 'm7 10 5 5 5-5',
+  download: 'M12 3v12m-5-5 5 5 5-5M4 20h16',
   back: 'M4 10h12a5 5 0 0 1 0 10h-4M9 5l-5 5 5 5',
   next: 'M20 10H8a5 5 0 0 0 0 10h4M15 5l5 5-5 5',
   close: 'm6 6 12 12M18 6 6 18',

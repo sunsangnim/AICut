@@ -165,6 +165,8 @@ def char_advances(text, font_family, size):
     """글자마다 가로 폭(px) — 웨이브 자막에서 글자를 하나씩 놓을 자리를 계산한다. 글꼴 파일을 못 읽으면 어림값."""
     try:
         from fontTools.ttLib import TTFont
+        if set(font_family) & set('/\\:'):   # 글꼴 이름이 경로로 읽혀 다른 곳의 파일을 열지 않게
+            raise FileNotFoundError(font_family)
         font = TTFont(str(A.FONT_DIR / (font_family.replace(" ", "") + ".ttf")))
         cmap, hmtx, em = font.getBestCmap(), font["hmtx"], font["head"].unitsPerEm
         return [size * 0.3 if ch.isspace() else hmtx[cmap[ord(ch)]][0] / em * size for ch in text]

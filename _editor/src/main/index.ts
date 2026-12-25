@@ -6,7 +6,7 @@ import { app, nativeTheme, BrowserWindow, dialog, ipcMain, protocol, shell } fro
 import { runTurn, stopAi } from './ai'
 import { aiStatus, openAiWindow } from './ais'
 import { serveMedia } from './media'
-import { APP, applyPaths, CHANNEL, checkPath, fontFiles, moveLibrary, resolvePaths, ROOT, WORKS } from './paths'
+import { APP, applyPaths, CHANNEL, checkPath, fontFiles, moveLibrary, resolvePaths, ROOT, TOOLS, WORKS } from './paths'
 import type { AiId } from '../core/ai'
 import type { Pack, PathKey } from '../core/settings'
 import * as X from './extras'
@@ -69,6 +69,7 @@ const api: Record<string, (...a: any[]) => any> = {
     if (resolvePaths(s.paths).root !== ROOT) W.stopAll()
     applyPaths(s.paths, true); return s
   },
+  canGet: () => existsSync(join(TOOLS, 'aicut_download.py')),
   setupDone: () => P.setSettings({ setup: true }),
   packs, packArgs: (p: Pack) => packArgs(p), dropPack: (p: Pack) => dropPack(p),
   restart: () => { U.leave(); app.relaunch(); app.quit() },
@@ -93,7 +94,7 @@ const FREE = new Set(['ai', 'save', 'version', 'setSettings', 'setAi']) // 받�
 async function check(name: string, args: any[]) {
   if (FREE.has(name)) return
   await guard(args)
-  if (name === 'job' && args[1] === 'render') await guard(await P.readJson(args[2].spec)) // 렌더는 편집 파일을 직접 읽는다
+  if (name === 'job' && args[1] === 'render') { const cfg = await P.readJson(args[2].spec); await guard(cfg); args[2] = { ...args[2], cfg } } // 검사한 내용 그대로 렌더한다
 }
 
 if (!app.requestSingleInstanceLock()) app.quit()
