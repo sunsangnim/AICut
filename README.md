@@ -38,7 +38,7 @@ npx electron .
 npm run dist                 # dist/ 에 설치 파일을 만든다
 ```
 
-릴리스에는 `AICut-Setup-x.y.z.exe`, 같은 이름의 `.blockmap`, `latest.yml` 세 파일을 모두 올린다. 설치된 앱은 `latest.yml` 을 보고 새 버전을 찾는다.
+릴리스에는 `AICut-Setup-x.y.z.exe`, 같은 이름의 `.blockmap`, `latest.yml` 세 파일을 모두 올린다. 설치된 앱은 `latest.yml` 을 보고 새 버전을 찾고, 그 안의 서명이 맞을 때만 받는다. 서명 열쇠는 `node scripts/sign.mjs new` 로 만든다 (저장소에 넣지 않는다).
 
 큰 파일 폴더에 직접 만든 `_venv` 와 `_fonts` 가 있으면 같이 든 것 대신 그것을 쓴다. 기본 경로는 `_editor/src/main/paths.ts`.
 

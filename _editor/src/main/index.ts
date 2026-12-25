@@ -70,7 +70,7 @@ const api: Record<string, (...a: any[]) => any> = {
   },
   setupDone: () => P.setSettings({ setup: true }),
   packs, packArgs: (p: Pack) => packArgs(p), dropPack: (p: Pack) => dropPack(p),
-  restart: () => { U.onClose(false); app.relaunch(); app.quit() },
+  restart: () => { U.leave(); app.relaunch(); app.quit() },
   about: async () => { const l = await readdir(cacheDir()).catch(() => [] as string[]); return { version: app.getVersion(), cache: (await Promise.all(l.map(f => stat(join(cacheDir(), f)).then(s => s.size, () => 0)))).reduce((a, b) => a + b, 0) } },
   clearCache: async () => { // 지금 연 작업이 쓰는 것은 남긴다
     for (const f of await readdir(cacheDir()).catch(() => [] as string[])) if (!using.has(join(cacheDir(), f)) && !proxies.has(join(cacheDir(), f))) await rm(join(cacheDir(), f), { force: true }).catch(() => {})
@@ -109,7 +109,7 @@ app.whenReady().then(async () => {
     width: 1600, height: 960, minWidth: 1000, minHeight: 640, backgroundColor: '#191919', title: 'AICut', autoHideMenuBar: true,
     webPreferences: { preload: join(APP, 'out', 'preload', 'index.js'), contextIsolation: true, sandbox: true, backgroundThrottling: false },
   })
-  win.on('query-session-end', () => U.onClose(false)) // 윈도우가 꺼지는 중에 설치를 시작하면 앱이 망가질 수 있다
+  win.on('query-session-end', () => U.leave()) // 윈도우가 꺼지는 중에 설치를 시작하면 앱이 망가질 수 있다
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', e => e.preventDefault())
   win.loadURL('app://ui/index.html')

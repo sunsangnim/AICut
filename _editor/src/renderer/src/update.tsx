@@ -25,7 +25,7 @@ export function UpdateButton() {
 export function UpdateRow({ children }: { children: ReactNode }) {
   const u = useUpdate(), wait = u.step === 'check' || u.step === 'down'
   if (u.step === 'off') return null
-  const text = { idle: '', check: '확인하는 중', none: '최신 버전이에요', down: `${u.version} 받는 중 ${Math.floor((u.progress ?? 0) * 100)}%`, ready: `${u.version} 준비됐어요`, bad: '확인하거나 받지 못했어요. 인터넷 연결을 확인해 주세요' }[u.step]
+  const text = { idle: '', check: '확인하는 중', none: '최신 버전이에요', down: `${u.version} 받는 중 ${Math.floor((u.progress ?? 0) * 100)}%`, ready: `${u.version} 준비됐어요`, bad: u.fake ? '만든 사람이 확인되지 않은 업데이트라 받지 않았어요' : '확인하거나 받지 못했어요. 인터넷 연결을 확인해 주세요' }[u.step]
   return <>{children}<div className="line"><span className="what"><b>업데이트</b></span><span className={'state' + (u.step === 'bad' ? ' bad' : '')} role="status">{text}</span>
     {u.step === 'ready' ? <button className="primary" onClick={() => ask(true)}>다시 켜고 설치</button> : <button disabled={wait} onClick={() => api.checkUpdate().catch(fail)}>지금 확인</button>}</div></>
 }
