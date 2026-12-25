@@ -1,5 +1,6 @@
 // 미리보기: 영상·짤은 캔버스에 겹쳐 그리고, 자막은 완성본과 같은 libass 로 그린다. 계산은 compose_short.py 의 render() 를 따른다.
 import JASSUB from 'jassub'
+import { type Cam, camH } from '../../core/camera'
 import { outTime, type Placed, totalOf } from '../../core/timeline'
 import { api, isAudio, isVideo, join, mediaUrl } from './api'
 import { extras } from './extras'
@@ -12,6 +13,17 @@ const lerp = (pts: number[][], t: number, k: number) => {
   if (t <= pts[0][0]) return pts[0][k]
   for (let i = 1; i < pts.length; i++) if (t < pts[i][0]) { const [a, b] = [pts[i - 1], pts[i]]; return a[k] + (b[k] - a[k]) * (t - a[0]) / (b[0] - a[0]) }
   return pts.at(-1)![k]
+}
+/** 장면 캡처: 원본의 네모 하나를 위쪽만 부드럽게 비치도록 얹는다 (compose_short.py 의 cam 과 같게) */
+const camCv = document.createElement('canvas')
+export function drawCam(c: CanvasRenderingContext2D, el: HTMLVideoElement, m: Cam, k: number) {
+  const [x, y, w, h] = m.crop, H = camH(m), soft = Math.min((m.feather ?? 0) * m.w / w, H)
+  if (soft <= 0) { c.drawImage(el, x, y, w, h, m.x, m.y, m.w, H); return }
+  const cw = camCv.width = Math.max(Math.round(m.w * k), 1), ch = camCv.height = Math.max(Math.round(H * k), 1), g = camCv.getContext('2d')!
+  g.drawImage(el, x, y, w, h, 0, 0, cw, ch)
+  const f = g.createLinearGradient(0, 0, 0, soft * k); for (let n = 0; n <= 16; n++) f.addColorStop(n / 16, `rgba(0,0,0,${smooth(n / 16)})`)
+  g.globalCompositeOperation = 'destination-in'; g.fillStyle = f; g.fillRect(0, 0, cw, ch)
+  c.drawImage(camCv, m.x, m.y, m.w, H)
 }
 interface Vid { el: HTMLVideoElement; path: string; gain?: GainNode; used: number; bad: boolean; tried: boolean }
 
@@ -26,12 +38,24 @@ export class Player {
 
   constructor(canvas: HTMLCanvasElement, top: HTMLCanvasElement, private host: HTMLElement) {
     this.c = canvas.getContext('2d', { alpha: false })!; this.top = top.getContext('2d')!
-    this.master.connect(this.ac.destination)
+    this.master.connect(this.ac.destination); this.setVolume(this.volume, this.muted)
     const loop = () => { this.raf = requestAnimationFrame(loop); this.tick() }
     loop()
   }
   destroy() { cancelAnimationFrame(this.raf); this.pause(); this.vids.forEach(v => { v.el.removeAttribute('src'); v.el.load() }); this.sub?.destroy(); this.ac.close() }
   onTime(f: (t: number) => void) { this.listeners.add(f); f(this.T); return () => { this.listeners.delete(f) } }
+  /** 듣는 소리만 바꾼다 (완성본에는 영향 없음). 0~1 */
+  volume = clamp(+(localStorage.getItem('volume') ?? 1) || 0); muted = localStorage.getItem('muted') === '1'
+  setVolume(v: number, muted = false) {
+    this.volume = clamp(v); this.muted = muted; localStorage.setItem('volume', String(this.volume)); localStorage.setItem('muted', muted ? '1' : '0')
+    this.master.gain.setTargetAtTime(muted ? 0 : this.volume ** 2, this.ac.currentTime, 0.01) // 귀에 고르게 들리도록 제곱
+  }
+  /** 앞뒤 컷의 시작으로 */
+  cut(dir: 1 | -1) {
+    const p = placed(), T = this.now(), l = [...p.map(i => i.off), totalOf(p)]
+    this.seek(dir > 0 ? l.find(t => t > T + 0.02) ?? T : l.findLast(t => t < T - (this.playing ? 0.7 : 0.02)) ?? 0)
+  }
+  skip(s: number) { this.seek(this.now() + s) }
   touch() { this.dirty = true }
   reset() { this.pause(); this.vids.forEach(v => { v.el.pause(); v.el.removeAttribute('src'); v.el.load() }); this.vids.clear(); this.imgs.clear(); this.bufs.clear(); this.seek(0) }
 
@@ -232,6 +256,7 @@ export class Player {
     }
     const bi = it.blur_in, ba = bi ? 1 - clamp((t - (bi.hold ?? 1.5)) / Math.max(bi.ease ?? 0.7, 1e-3)) : 0
     if (mode === 'fill' && bi && !bi.all) blurTo(ba, bi)
+    if (it.cam && el.readyState >= 2 && !v.bad) drawCam(c, el, it.cam, k)
     const bubbles = (S.info?.bubbles ?? []).length ? (cfg.comments ?? []).map((m: any, n: number) => m.item === i.n && S.info!.bubbles[n] ? { ...S.info!.bubbles[n], t: [m.s, m.e], x: m.pos[0], y: m.pos[1] } : null).filter(Boolean) : []
     for (const o of [...it.overlays ?? [], ...bubbles]) {
       const [o0, o1] = o.t

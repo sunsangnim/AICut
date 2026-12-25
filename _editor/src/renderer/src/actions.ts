@@ -1,3 +1,4 @@
+import { cellOf } from '../../core/camera'
 import { removeItem, round, splitAt } from '../../core/timeline'
 import { api, fileName, isAudio, isImage, isVideo, join } from './api'
 import { addAny, findFont, isEffect } from './extras'
@@ -35,7 +36,8 @@ export async function addClip(src: string, range?: [number, number], wide?: bool
       rel = await api.bring(p.base, out, 'source'); dur = r.dur
     } else rel = await api.bring(p.base, src, 'source')
     if (S.project?.spec !== p.spec) return
-    commit(add(S.cfg, 'items', { kind: 'clip', src: rel, in: 0, out: round(dur), layout: width() > height() ? 'full' : 'fill', track: false, focus_x: 0.5 }))
+    const cell = cellOf(S.cfg), thin = width() < height() && m.w && m.w / m.h < cell.W / cell.vh - 0.005 // 칸보다 좁은 세로 영상은 눌리지 않게 폭에 맞춘다
+    commit(add(S.cfg, 'items', { kind: 'clip', src: rel, in: 0, out: round(dur), layout: width() > height() ? 'full' : 'fill', track: false, focus_x: 0.5, ...(thin ? { views: { base: [m.w / 2, m.h / 2, m.w] } } : {}) }))
   } catch (e) { fail(e) }
 }
 /** 짤·움짤·영상을 T 시각 화면에 얹는다 */

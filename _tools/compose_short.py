@@ -30,6 +30,8 @@ compose.json (경로는 json 파일이 있는 폴더 기준):
        "track_x": [0.3, 0.52],        # fill: 캐릭터를 찾을 가로 범위 (방송 채팅창은 빼 둔다)
        "track": false, "focus_x": 0.5,  # fill: 움직임 추적 대신 가로 위치를 고정 (빔·불빛이 움직임을 끌어당길 때)
        "crop_y": [205, 925],          # fill: 원본에서 남길 세로 범위(px, 기본 전체). 위아래(천장·발)를 잘라 영상이 낮아지면 그만큼 확대돼 가로폭도 좁아진다
+       "views": {"base": [960, 540, 700], "moves": [[90, 90.5, [600, 400, 500]]]},   # fill: 구도(확대 포함). [가운데 x, 가운데 y, 보이는 폭] 원본 px. moves = 그 소스 시각에 걸쳐 옮김 (시작=끝이면 바로 바뀜)
+       "cam": {"crop": [1346, 454, 494, 626], "x": 596, "y": 966, "w": 484, "feather": 70},   # 장면 캡처: 같은 원본에서 crop(원본 px) 네모를 배경째 잘라 화면 x·y 에 폭 w 로 얹는다. feather = 위쪽 경계만 흐리는 폭(원본 px, 0 이면 또렷)
        "mask": [[0.615, 0, 1, 1],     # 방송 채팅창·알림 자리(0~1 비율)를 원래 배경으로 덮는다 (고정 카메라일 때만)
                 {"rect": [0.52, 0.5, 0.73, 0.88], "t": [94.3, 98.4], "feather": 32}],  # 시간 한정: 그 소스 시각에만 (유난히 긴 채팅 줄)
        "crop": [x, y, w, h],          # fit: 먼저 잘라낼 원본 영역(px). 검은 띠·채팅창 제거용
@@ -804,6 +806,15 @@ def bubble_layout(cfg, base, items):
     return bubbles
 
 
+def top_fade(w, h, soft, path):
+    """위쪽 soft px 만 부드럽게(smoothstep) 비치고 나머지는 불투명한 흑백 마스크"""
+    from PIL import Image
+    p = np.clip((np.arange(h) + 0.5) / soft, 0, 1)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    Image.fromarray(np.repeat((255 * p * p * (3 - 2 * p)).round().astype(np.uint8)[:, None], w, axis=1)).save(path)
+    return path
+
+
 def render(cfg, base, stem, part=None, progress=None):
     """part = {"range": [시작, 끝], "height": 960, "out": 경로} → 그 구간만 낮은 화질로 (AICut의 구간 렌더). 없으면 완성본.
     progress(초) = 완성본 기준으로 몇 초까지 만들었는지 알려 준다."""
@@ -846,6 +857,10 @@ def render(cfg, base, stem, part=None, progress=None):
                 en = f":enable='between(t,{max(tt[0] - a, 0):.3f},{tt[1] - a:.3f})'" if tt else ""
                 graph.append(f"[m{i}_{k}][{pi}:v]overlay={rect[0]}:{rect[1]}:shortest=1{en}[m{i}_{k + 1}]")
             chain = f"[m{i}_{len(masks)}]null"
+        cam = it.get("cam")   # 장면 캡처: 원본의 다른 네모를 하나 더 잘라 위에 얹는다 (아래 overlays 보다 먼저)
+        if cam:
+            graph.append(f"{chain},split[cv{i}][cs{i}]")
+            chain = f"[cv{i}]null"
         if layout == "fill":
             cy0, cy1 = it.get("crop_y", [0, it["sh"]])   # 위아래를 잘라 낼 때 남길 세로 범위(px) — 자른 높이에 맞춰 가로폭도 정해진다
             ch = round((cy1 - cy0) / 2) * 2
@@ -882,7 +897,7 @@ def render(cfg, base, stem, part=None, progress=None):
                     return e
                 cxe, cye, se = view_expr(0), view_expr(1), view_expr(2)
                 kz = f"({W}/({se}))"   # 한 변 se(px)가 화면 폭 W 가 되도록 확대하는 배율
-                crop_chain = (f"scale=w='trunc(iw*{kz}/2)*2':h='trunc(ih*{kz}/2)*2':eval=frame:flags=lanczos,"
+                crop_chain = (f"scale=w='max(trunc(iw*{kz}/2)*2,{W})':h='max(trunc(ih*{kz}/2)*2,{vh})':eval=frame:flags=lanczos,"
                               f"crop={W}:{vh}:x='({cxe})*{kz}-{W}/2':y='({cye})*{kz}-{vh}/2'")
                 print(f"[{i}] 카메라 이동(줌) {len(mv)}회")
             blur = it.get("blur_in")   # 시작에 영상 칸만 흐리게 했다가 서서히 선명해진다 (제목 띠는 그대로, 가장자리는 또렷)
@@ -907,6 +922,21 @@ def render(cfg, base, stem, part=None, progress=None):
         else:   # cover: 화면 가득 (제목 띠도 덮는다)
             graph.append(f"{chain},scale=-2:{H}:force_original_aspect_ratio=increase,crop={W}:{H}[p{i}]")
         cur = f"p{i}"
+        if cam:
+            kw, kh = (min(max(round(v / 2) * 2, 2), m // 2 * 2) for v, m in zip(cam["crop"][2:], (it["sw"], it["sh"])))
+            kx, ky = (min(max(round(v / 2) * 2, 0), m // 2 * 2 - n) for v, m, n in zip(cam["crop"], (it["sw"], it["sh"]), (kw, kh)))
+            ow = round(cam["w"] / 2) * 2
+            oh = round(ow * kh / kw / 2) * 2
+            graph.append(f"[cs{i}]crop={kw}:{kh}:{kx}:{ky},scale={ow}:{oh}:flags=lanczos,setsar=1,format=yuv420p[ck{i}]")
+            soft, top = min(round(cam.get("feather", 0) * ow / kw), oh), f"ck{i}"
+            if soft > 0:
+                mi = add_input("-loop", "1", "-framerate", str(fps), "-t", f"{d:.4f}", "-i",
+                               str(top_fade(ow, oh, soft, base / "_plates" / f"cam_{ow}x{oh}_{soft}.png")))
+                graph.append(f"[{mi}:v]format=gray[cm{i}]")
+                graph.append(f"[ck{i}][cm{i}]alphamerge[ct{i}]")
+                top = f"ct{i}"
+            graph.append(f"[{cur}][{top}]overlay={round(cam['x'])}:{round(cam['y'])}[pc{i}]")
+            cur = f"pc{i}"
         for k, ov in enumerate(it.get("overlays", [])):
             if ov.get("video"):   # 투명 영상(.mov) 오버레이 — "video_t0" = 그 영상 0초에 해당하는 소스 시각 (같은 방송에서 키잉한 캐릭터 레이어 등)
                 oi = add_input("-ss", f"{max(a - ov.get('video_t0', 0), 0):.4f}", "-t", f"{d:.4f}",
@@ -991,6 +1021,9 @@ def render(cfg, base, stem, part=None, progress=None):
             xf = float(items[i].get("xfade", 0))
             nv, na = ("vc", "ac") if i == n - 1 else (f"vj{i}", f"aj{i}")
             if xf:
+                if i > 1 and not items[i - 1].get("xfade"):   # concat 을 지난 영상은 시간 단위가 달라져 xfade 가 거부한다
+                    graph.append(f"[{cv}]settb=1/({fps})[{cv}t]")
+                    cv += "t"
                 graph.append(f"[{cv}][v{i}]xfade=transition=fade:duration={xf:.3f}:offset={acc - xf:.3f}[{nv}]")
                 graph.append(f"[{ca}][a{i}]acrossfade=d={xf:.3f}[{na}]")
             else:
@@ -1052,7 +1085,9 @@ def render(cfg, base, stem, part=None, progress=None):
         # "audio_gain_db": 값 → 전체에 같은 dB 만 곱한다. 값은 0 으로 한 번 렌더해 통합 음량을 재고 −14 LUFS 에 맞춰 정한다.
         graph.append(f"{last_a}volume={cfg['audio_gain_db']}dB,aresample=48000[aout]")
     else:
-        graph.append(f"{last_a}loudnorm=I=-14:TP=-1.5:LRA=11,aresample=48000[aout]")
+        ch = "if(isnan(val({0}))+isinf(val({0}))\\,0\\,val({0}))"   # 소리가 전혀 없는 3초 미만 영상은 loudnorm 이 NaN 을 내보내 aac 인코딩이 실패한다 → 무음으로
+        safe = f"aeval={ch.format(0)}|{ch.format(1)}:c=same," if total < 3.2 else ""
+        graph.append(f"{last_a}loudnorm=I=-14:TP=-1.5:LRA=11,{safe}aresample=48000[aout]")
     out = Path(part["out"]) if part else base / "render" / f"{stem}.mp4"
     out.parent.mkdir(exist_ok=True)
     encode, span = ["-c:v", "libx264", *A.X264], ["-t", f"{total:.3f}"]

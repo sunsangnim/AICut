@@ -2,6 +2,7 @@ import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, clock, fileName, mediaUrl } from './api'
 import { addClip, dropFile, draft, lastWide, onAskRange, remove, render, split, stamp, unstamp } from './actions'
+import { Camera } from './Camera'
 import { Chat } from './Chat'
 import * as Img from './image'
 import { ImagePanel } from './ImagePanel'
@@ -57,6 +58,9 @@ export function App() {
       else if (e.code === 'KeyS') hit(split)
       else if (e.code === 'Delete' || e.code === 'Backspace') hit(() => remove(S.sel))
       else if (e.code === 'ArrowLeft' || e.code === 'ArrowRight') hit(() => player.seek(player.T + (e.code === 'ArrowLeft' ? -1 : 1) * (e.altKey ? 1 / 60 : e.shiftKey ? 0.1 : 0.5)))
+      else if (e.code === 'ArrowUp' || e.code === 'ArrowDown') hit(() => player.cut(e.code === 'ArrowUp' ? -1 : 1))
+      else if (e.code === 'KeyM' && !e.repeat) hit(() => { player.setVolume(player.volume, !player.muted); set({}) })
+      else if (e.code === 'End') hit(() => player.seek(total()))
       else if (e.code === 'Home') hit(() => player.seek(0))
       else if (e.code === 'Escape') hit(() => { set({ sel: null }); setRange(null) })
     }
@@ -95,7 +99,7 @@ export function App() {
       <Inspector /><Timeline range={range} setRange={setRange} />
     </footer>
     <div className="toasts" aria-live="polite">{toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><Icon name={t.bad ? "info" : "check"} /><span>{t.text}</span>{t.path && <button onClick={() => api.reveal(t.path)}>폴더에서 보기</button>}{t.bad && <button onClick={() => api.log()}>로그</button>}<button aria-label="알림 닫기" title="알림 닫기" onClick={() => set({ toasts: S.toasts.filter(x => x !== t) })}><Icon name="close" /></button></div>)}</div>
-    <PackAsk />{first && <Setup />}{tab && !first && <Settings />}<UpdateAsk />{make && <NewWork done={() => setMake(false)} />}{pickR && <RangePick {...pickR} done={() => setPickR(null)} />}
+    <Camera /><PackAsk />{first && <Setup />}{tab && !first && <Settings />}<UpdateAsk />{make && <NewWork done={() => setMake(false)} />}{pickR && <RangePick {...pickR} done={() => setPickR(null)} />}
   </div>
 }
 function NewWork({ done }: { done: () => void }) {

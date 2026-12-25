@@ -6,6 +6,7 @@ import { type Look, limit, lookOf, wear, wears } from '../../core/effects'
 import { DEFAULT, FontSelect, lookEffects, saveEffect, useExtras } from './extras'
 import { player } from './player'
 import { CapInput } from './Preview'
+import { frameCut } from './Camera'
 import { capTimes, commit, find, patch, placed, S, set, srcAt, useStore } from './store'
 import { round } from '../../core/timeline'
 
@@ -76,6 +77,7 @@ export function Inspector() {
   return <div className="insp">{head(`컷 ${n + 1} · ${fileName(x.src)}`)}
     <div className="row"><Num label="소스 시작" v={x.in} on={v => v < x.out && v >= 0 && up({ in: v })} /><Num label="소스 끝" v={x.out} on={v => v > x.in && up({ out: v })} /><Num label="음량" step={1} v={x.gain_db ?? 0} unit="dB" on={v => up({ gain_db: v || undefined })} />
       <select value={x.layout ?? 'fill'} title="화면 채우는 방식" onChange={e => up({ layout: e.target.value })}><option value="fill">세로로 잘라 채움</option><option value="fit">전체 + 흐린 배경</option><option value="full">띠 아래 가득</option><option value="cover">화면 전체 가득</option></select>
+      <button className={x.cam || x.views ? 'on' : ''} title="원본 전체를 보면서 보일 곳을 고르고, 장면 캡처도 넣어요" onClick={() => frameCut(x._id)}><Icon name="portrait" size={14} />구도 잡기</button>
       {(x.layout ?? 'fill') === 'fill' && !x.views && <label className="num">가로 위치<input type="range" min={0} max={1} step={0.005} value={x.focus_x ?? 0.5} onChange={e => up({ focus_x: +e.target.value, track: false })} /></label>}</div>
     <div className="row"><button className={x.blur_in ? 'on' : ''} disabled={(x.layout ?? 'fill') !== 'fill'} onClick={() => x.blur_in ? up({ blur_in: undefined, lead: undefined }) : up({ blur_in: { hold: 0, ease: 0.7, sigma: 22, all: true, bottom: true }, lead: x.lead ?? 1 })}>흐린 시작</button>
       <button className={x.fade_out ? 'on' : ''} onClick={() => up(x.fade_out ? { fade_out: undefined, afade_out: undefined } : { fade_out: 1, afade_out: 1 })}>끝 검은 페이드</button><button className={x.fade_in ? 'on' : ''} onClick={() => tog('fade_in', 0.2)}>시작 페이드</button>

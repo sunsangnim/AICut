@@ -1,3 +1,5 @@
+import { type Cam, camH, cellOf, fitCam, keepCorner } from '../../core/camera'
+import { frameCut } from './Camera'
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, clock, isVideo } from './api'
@@ -48,6 +50,7 @@ function Handles({ k }: { k: number }) {
   for (const i of p) {
     if (T < i.off || T >= i.off + i.dd) continue
     const src = Math.min(Math.max(T - i.off - i.lead, 0), i.d) + i.a
+    const m: Cam | undefined = cfg.items[i.n].cam; if (m) boxes.push({ s: { kind: 'items', id: cfg.items[i.n]._id }, x: m.x, y: m.y, w: m.w, h: camH(m), o: m })
     for (const o of cfg.items[i.n].overlays ?? []) if (src >= o.t[0] && src <= o.t[1]) {
       const v = document.querySelector('canvas') && (player as any).vids.get(o._id)?.el, im = o.img && (player as any).imgs.get(`${S.project!.base}\\${o.img.replaceAll('/', '\\')}`)
       const r = v?.videoWidth ? v.videoHeight / v.videoWidth : im?.naturalWidth ? im.naturalHeight / im.naturalWidth : 1, w = o.w ?? 200, h = w * r
@@ -71,7 +74,10 @@ function Handles({ k }: { k: number }) {
       const dx = (m.clientX - x0) / k, dy = (m.clientY - y0) / k
       if (!on) { if (Math.hypot(m.clientX - x0, m.clientY - y0) < 4) return; on = true; hold(); base = S.cfg }
       const o = b.o; let c: any
-      if (b.s.kind === 'captions') {
+      if (b.s.kind === 'items') { // 장면 캡처의 작은 화면. 크기는 왼쪽 위 손잡이로 (오른쪽 아래 모서리는 그대로)
+        const cell = cellOf(cfg), near = (v: number, l: number[]) => m.altKey ? v : l.find(q => Math.abs(q - v) < 14) ?? v
+        c = { cam: size ? keepCorner(o, { ...o, w: Math.min(b.w - dx, o.x + o.w, (o.y + b.h - cell.band) * b.w / b.h) }, cell) : fitCam({ ...o, x: near(o.x + dx, [0, W - b.w]), y: near(o.y + dy, [cell.band, cell.band + cell.vh - b.h]) }, cell) }
+      } else if (b.s.kind === 'captions') {
         if (size) c = { size: Math.max(Math.round(fs! * (1 + dx / b.w)), 16) }
         else {
           const left = o.left ?? cfg.pos_left; let x = Math.round((o.pos ? o.pos[0] : left ? b.x : W / 2) + dx); const y = Math.round(b.y + b.h / 2 + dy)
@@ -93,8 +99,8 @@ function Handles({ k }: { k: number }) {
   return <div className="handles" onPointerDown={() => set({ sel: null })}>
     {snap && <div className="mid" />}
     {out && <div className="safe" style={{ left: 90 * k, right: 150 * k, top: 150 * k, bottom: (H - vb + 100) * k }} />}
-    {boxes.map(b => <div key={b.s.id} className={'box' + (sel?.id === b.s.id ? ' on' : '')} style={{ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k }}
-      onPointerDown={e => grab(e, b, false)} onDoubleClick={() => { if (b.text != null) setEdit(b.s.id) }}>
+    {boxes.map(b => <div key={b.s.id} className={(b.s.kind === 'items' ? 'box cam' : 'box') + (sel?.id === b.s.id ? ' on' : '')} style={{ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k }}
+      onPointerDown={e => grab(e, b, false)} onDoubleClick={() => { if (b.text != null) setEdit(b.s.id); else if (b.s.kind === 'items') frameCut(b.s.id) }}>
       {edit === b.s.id ? <CapInput s={b.s} done={() => setEdit(null)} /> : sel?.id === b.s.id && <i onPointerDown={e => grab(e, b, true)} />}
     </div>)}
   </div>
@@ -118,13 +124,18 @@ export function CapInput({ s, done }: { s: Sel; done?: () => void }) {
     }} />
 }
 export function Transport({ lat, setLat }: { lat: number; setLat: (n: number) => void }) {
-  const T = useTime(), [on, setOn] = useState(false), [, tick] = useState(0); useEffect(() => player?.onTime(() => setOn(player.playing)), []); useStore(s => s.cfg)
+  const T = useTime(), [on, setOn] = useState(false), [, tick] = useState(0); useEffect(() => player?.onTime(() => setOn(player.playing)), []); useStore(s => s)
   const p = placed(), tot = p.length ? p.at(-1)!.off + p.at(-1)!.dd : 0
+  const vol = (v: number, muted = false) => { player.setVolume(v, muted); tick(n => n + 1) }, quiet = !!player && (player.muted || !player.volume), none = !p.length
   return <div className="transport">
+    <div className="moves"><button disabled={none} aria-label="앞 컷" title="앞 컷으로 (↑)" onClick={() => player.cut(-1)}><Icon name="prevCut" /></button><button disabled={none} title="5초 뒤로" onClick={() => player.skip(-5)}>-5초</button>
     <button className="play" aria-label={on ? '일시 정지' : '재생'} title="재생/정지 (Space)" onClick={() => player.toggle()}><Icon name={on ? 'pause' : 'play'} size={18} /></button>
-    <div className="time"><b>{clock(T)}</b><span>{clock(tot)}</span></div>
-    <div className="settings"><select value={player?.rate ?? 1} title="재생 속도" onChange={e => { player.setRate(+e.target.value); tick(n => n + 1) }}>{[0.25, 0.5, 0.75, 1, 1.5, 2].map(r => <option key={r} value={r}>{r}배</option>)}</select>
-    <label className="mute" title="스탬프를 누르는 반응이 늦는 만큼 앞당겨요">반응 보정 <input type="number" step={10} min={0} max={500} value={lat} onChange={e => setLat(+e.target.value)} />ms</label></div>
+      <button disabled={none} title="5초 앞으로" onClick={() => player.skip(5)}>+5초</button><button disabled={none} aria-label="다음 컷" title="다음 컷으로 (↓)" onClick={() => player.cut(1)}><Icon name="nextCut" /></button></div>
+    <div className="time"><b>{clock(T)}</b><span>{clock(tot)}</span><button className="framebtn" disabled={!p.length} title="지금 컷에서 보일 곳을 원본 전체를 보면서 골라요" onClick={() => frameCut()}><Icon name="portrait" size={14} />구도</button></div>
+    <div className="settings"><div className="volume"><button aria-label={quiet ? '소리 켜기' : '소리 끄기'} title="소리 끄기/켜기 (M)" onClick={() => vol(player.volume || 1, !quiet)}><Icon name={quiet ? 'muted' : 'volume'} /></button>
+      <input type="range" aria-label="듣는 소리 크기" title={`듣는 소리 ${Math.round((player?.volume ?? 1) * 100)}% (완성본 소리는 그대로예요)`} min={0} max={1} step={0.01} value={quiet ? 0 : player?.volume ?? 1} onChange={e => vol(+e.target.value)} onKeyDown={e => e.stopPropagation()} onPointerUp={e => e.currentTarget.blur()} /></div>
+    <select value={player?.rate ?? 1} title="재생 속도" onChange={e => { player.setRate(+e.target.value); tick(n => n + 1) }}>{[0.25, 0.5, 0.75, 1, 1.5, 2].map(r => <option key={r} value={r}>{r}배</option>)}</select>
+    <label className="mute" title="스탬프를 누르는 반응이 늦는 만큼 앞당겨요"><span>반응 보정 </span><input type="number" step={10} min={0} max={500} value={lat} onChange={e => setLat(+e.target.value)} />ms</label></div>
   </div>
 }
 export { commit }
