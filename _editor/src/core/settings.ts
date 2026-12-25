@@ -1,7 +1,9 @@
 import type { AiId } from './ai'
 export interface AiSet { on?: boolean; path?: string; model?: string }
 export const EDIT = { glossary: [] as string[], captionSize: 72, captionOutline: 6, captionFade: 0.2, stillDur: 2, sfxDb: -3, font: '' }
-export const GENERAL = { openLast: false, playRange: true, revealRender: false }
+export const GENERAL = { openLast: false, playRange: true, revealRender: false, autoUpdate: true }
+/** 업데이트 상태. off = 개발 실행이라 쓰지 않음 */
+export interface Update { step: 'off' | 'idle' | 'check' | 'none' | 'down' | 'ready' | 'bad'; version?: string; progress?: number }
 /** 골라서 받는 기능: 자막 초안, 누끼 */
 export type Pack = 'voice' | 'cutout'
 export type PathKey = 'channel' | 'works' | 'sources' | 'rules' | 'root'

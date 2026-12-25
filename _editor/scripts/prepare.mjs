@@ -48,7 +48,7 @@ Path(sys.argv[2]).write_text("\\n\\n".join("\\n".join([f.name, *(text(TTFont(f)[
 // 화면에 함께 묶인 꾸러미의 라이선스
 const seen = new Map(), walk = n => { if (seen.has(n) || n === 'rvfc-polyfill') return; // rvfc 는 빼고 묶는다 (electron.vite.config.ts)
   const d = join('node_modules', n), p = JSON.parse(readFileSync(join(d, 'package.json'), 'utf8')), l = readdirSync(d).filter(f => /^(licen[cs]e|copying|notice)/i.test(f)); seen.set(n, `${n} ${p.version} · ${p.license}\n${p.repository?.url ?? p.repository ?? p.homepage ?? ''}\n\n${l.map(f => readFileSync(join(d, f), 'utf8')).join('\n')}`); Object.keys(p.dependencies ?? {}).forEach(walk) }
-Object.keys(JSON.parse(readFileSync('package.json', 'utf8')).dependencies).forEach(walk)
+[...Object.keys(JSON.parse(readFileSync('package.json', 'utf8')).dependencies), 'electron-updater'].forEach(walk)
 writeFileSync(join(lic, 'npm.txt'), [...seen.values()].join('\n\n' + '='.repeat(70) + '\n\n'))
 writeFileSync(join(lic, '읽어 주세요.txt'), `AICut 설치 파일에 함께 들어 있는 것
 

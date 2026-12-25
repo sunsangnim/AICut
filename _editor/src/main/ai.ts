@@ -44,6 +44,7 @@ const IMAGE_GUIDE = (base: string, fonts: string) => `너는 영상 편집 프�
 ${rules()}- 권한이 막히면 돌아가지 말고, 무엇이 막혔는지 말한다. 작업 폴더: "${base}"`
 
 let running: { proc: ChildProcess; stopped: boolean } | null = null
+export const aiBusy = () => !!running
 export function stopAi() { if (running) { running.stopped = true; killTree(running.proc) } }
 
 /** 제미나이는 윈도우에서 명령 허용 규칙을 정규식으로만 맞춘다. 뒤에 다른 명령을 이어 붙이지 못하게 ; & | 등은 막는다. */

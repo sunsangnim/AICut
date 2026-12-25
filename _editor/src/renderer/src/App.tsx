@@ -16,6 +16,7 @@ import { PackAsk } from './packs'
 import { Settings } from './Settings'
 import { Setup } from './Setup'
 import { Timeline } from './Timeline'
+import { UpdateAsk, UpdateButton } from './update'
 import { playLong } from './longvideo'
 
 function Split({ on, dir }: { on: (n: number) => void; dir: 1 | -1 | 0 }) { // dir 0 = 위아래
@@ -78,7 +79,7 @@ export function App() {
       {menu && <div className="menu"><button onClick={async () => { const [f] = await api.pick('project'); if (f) load(api.open(f)) }}>파일에서 고르기…</button>{recent.map(f => <button key={f} title={f} onClick={() => load(api.open(f))}>{fileName(f).replace('.compose.json', '')}<small>{f.split('\\').at(-3)}</small></button>)}</div>}
       <b title={project?.stem}>{project?.stem}</b>{project && <span className="saved">{!saving && <Icon name="check" size={14} />}{saving ? '저장 중' : '자동 저장됨'}</span>}<span className="grow" />
       <div className="jobs" aria-live="polite">{jobs.map(j => <span key={j.id} className="job">{j.label}{j.stage && ` · ${j.stage}`}{j.progress != null && <><progress value={j.progress} /> {Math.round(j.progress * 100)}%</>}<button onClick={() => api.cancel(j.id)}>취소</button></span>)}</div>
-      <button disabled={!project} onClick={async () => { const [f] = await api.pick('file'); if (f) addClip(f) }}><Icon name="video" />영상 불러오기</button><button aria-label="설정" title="설정 (Ctrl+,)" onClick={() => openSettings('general')}><Icon name="gear" /></button>
+      <button disabled={!project} onClick={async () => { const [f] = await api.pick('file'); if (f) addClip(f) }}><Icon name="video" />영상 불러오기</button><UpdateButton /><button aria-label="설정" title="설정 (Ctrl+,)" onClick={() => openSettings('general')}><Icon name="gear" /></button>
     </header>
     <aside data-panel="sources"><Library key={String(first)} /></aside><Split on={setL} dir={1} />
     <main data-panel="monitor" className={img ? 'img' : ''}>
@@ -94,7 +95,7 @@ export function App() {
       <Inspector /><Timeline range={range} setRange={setRange} />
     </footer>
     <div className="toasts" aria-live="polite">{toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><Icon name={t.bad ? "info" : "check"} /><span>{t.text}</span>{t.path && <button onClick={() => api.reveal(t.path)}>폴더에서 보기</button>}{t.bad && <button onClick={() => api.log()}>로그</button>}<button aria-label="알림 닫기" title="알림 닫기" onClick={() => set({ toasts: S.toasts.filter(x => x !== t) })}><Icon name="close" /></button></div>)}</div>
-    <PackAsk />{first && <Setup />}{tab && !first && <Settings />}{make && <NewWork done={() => setMake(false)} />}{pickR && <RangePick {...pickR} done={() => setPickR(null)} />}
+    <PackAsk />{first && <Setup />}{tab && !first && <Settings />}<UpdateAsk />{make && <NewWork done={() => setMake(false)} />}{pickR && <RangePick {...pickR} done={() => setPickR(null)} />}
   </div>
 }
 function NewWork({ done }: { done: () => void }) {

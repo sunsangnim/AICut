@@ -1,4 +1,4 @@
-declare global { interface Window { bridge: { call(n: string, a: any[]): Promise<any>; pathOf(f: File): string; onJob(f: (id: string, e: any) => void): void; onAi(f: (e: any) => void): void } } }
+declare global { interface Window { bridge: { call(n: string, a: any[]): Promise<any>; pathOf(f: File): string; onJob(f: (id: string, e: any) => void): void; onAi(f: (e: any) => void): void; onUpdate(f: (u: any) => void): void } } }
 export const api: Record<string, (...a: any[]) => Promise<any>> = new Proxy({}, { get: (_, n: string) => (...a: any[]) => window.bridge.call(n, a) })
 export const mediaUrl = (path: string) => 'media://f/' + encodeURIComponent(path)
 export const join = (base: string, rel: string) => /^([a-z]:|\\\\)/i.test(rel) ? rel : `${base}\\${rel.replaceAll('/', '\\')}`

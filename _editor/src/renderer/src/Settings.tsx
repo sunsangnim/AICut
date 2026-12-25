@@ -8,6 +8,7 @@ import { Icon } from './Icon'
 import { PackRow } from './packs'
 import { loadPrefs, openSettings, setAi, setEdit, setGeneral, type Tab, usePrefs } from './prefs'
 import { fail, save, toast } from './store'
+import { UpdateRow } from './update'
 
 const TABS: [Tab, string, 'link' | 'folder' | 'caption' | 'gear' | 'library'][] = [['general', '일반', 'gear'], ['ai', 'AI 연결', 'link'], ['edit', '편집 기본값', 'caption'], ['paths', '경로', 'folder'], ['extra', '글꼴·효과', 'library']]
 export function Settings() {
@@ -105,5 +106,5 @@ function General() {
   return <><section><Check label="켤 때 마지막 작업 열기" v={v.openLast} on={openLast => setGeneral({ openLast })} /><Check label="구간 렌더가 끝나면 바로 재생" v={v.playRange} on={playRange => setGeneral({ playRange })} /><Check label="렌더가 끝나면 폴더에서 보기" v={v.revealRender} on={revealRender => setGeneral({ revealRender })} /></section>
     <section><h4>추가 기능</h4><PackRow p="voice" /><PackRow p="cutout" /></section>
     <section><div className="line"><span className="what"><b>미리보기용 임시 영상</b><small>지워도 필요할 때 다시 만들어요. 지금 연 작업이 쓰는 것은 남겨요</small></span><span className="state">{a && size(a.cache)}</span><button disabled={!a?.cache} onClick={async () => { try { await api.clearCache(); await look(); toast('미리보기용 임시 영상을 비웠어요') } catch (e) { fail(e) } }}>비우기</button></div></section>
-    <section><div className="line"><span className="what"><b>AICut {a?.version}</b><small>문제가 생기면 로그에 이유가 남아요</small></span><button onClick={() => api.log()}>로그 보기</button></div></section></>
+    <section><h4>AICut {a?.version}</h4><UpdateRow><Check label="자동으로 업데이트" about="새 버전을 뒤에서 받아 두고, 앱을 닫을 때 설치해요. 설치에는 1분쯤 걸려요" v={v.autoUpdate} on={autoUpdate => setGeneral({ autoUpdate })} /></UpdateRow><div className="line"><span className="what"><b>로그</b><small>문제가 생기면 로그에 이유가 남아요</small></span><button onClick={() => api.log()}>로그 보기</button></div></section></>
 }

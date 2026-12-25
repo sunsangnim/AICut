@@ -4,6 +4,7 @@ copyright: AICut
 asar: false # 파이썬과 AI 가 폴더 안의 파일을 바로 읽는다
 npmRebuild: false
 directories: { output: dist }
+publish: { provider: github, owner: sunsangnim, repo: AICut } # 앱이 새 버전을 찾는 곳
 files: [out/**, py/*.py, py/*.txt, assets/icon.*, package.json, '!node_modules/**']
 extraResources:
   - { from: ../_tools, to: _tools, filter: [auto_short.py, compose_short.py] }

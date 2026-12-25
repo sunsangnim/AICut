@@ -22,7 +22,7 @@ AI와 함께 쓰는 윈도우용 영상 편집 프로그램. 브이로그, 게�
 
 ## 설치
 
-[릴리스](https://github.com/sunsangnim/AICut/releases/latest)에서 `AICut-Setup-x.y.z.exe` 를 받아 실행한다 (Windows 10·11 64비트). Python, ffmpeg, 글꼴이 같이 들어 있어서 따로 깔 것은 없다. 처음 켜면 마법사가 작업 폴더를 만들고 추가 기능과 AI 연결을 묻는다.
+[릴리스](https://github.com/sunsangnim/AICut/releases/latest)에서 `AICut-Setup-x.y.z.exe` 를 받아 실행한다 (Windows 10·11 64비트). Python, ffmpeg, 글꼴이 같이 들어 있어서 따로 깔 것은 없다. 처음 켜면 마법사가 작업 폴더를 만들고 추가 기능과 AI 연결을 묻는다. 새 버전은 앱이 알아서 받아 둔다 (설정 → 일반에서 끌 수 있다).
 
 - 추가 기능은 골라서 받는다: 자막 초안 (엔비디아 약 7GB, 그 외 약 2GB), 누끼 (약 355MB)
 - 서명이 없어서 윈도우가 "PC를 보호했습니다"를 띄울 수 있다. 추가 정보 → 실행
@@ -37,6 +37,8 @@ npx electron-vite build
 npx electron .
 npm run dist                 # dist/ 에 설치 파일을 만든다
 ```
+
+릴리스에는 `AICut-Setup-x.y.z.exe`, 같은 이름의 `.blockmap`, `latest.yml` 세 파일을 모두 올린다. 설치된 앱은 `latest.yml` 을 보고 새 버전을 찾는다.
 
 큰 파일 폴더에 직접 만든 `_venv` 와 `_fonts` 가 있으면 같이 든 것 대신 그것을 쓴다. 기본 경로는 `_editor/src/main/paths.ts`.
 

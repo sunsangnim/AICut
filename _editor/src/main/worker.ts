@@ -7,7 +7,7 @@ import { FONTS, kitEnv, PYTHON, ROOT, WORKER } from './paths'
 
 const env = () => ({ ...kitEnv(), PYTHONUTF8: '1', AICUT_ROOT: ROOT, AICUT_FONTS: FONTS })
 export const logFile = () => { const d = app.getPath('logs'); mkdirSync(d, { recursive: true }); return join(d, 'worker.log') }
-const log = (s: string) => { try { appendFileSync(logFile(), s) } catch { /* 로그는 못 써도 된다 */ } }
+export const log = (s: string) => { try { appendFileSync(logFile(), s) } catch { /* 로그는 못 써도 된다 */ } }
 export const killTree = (p: ChildProcess) => { if (p.pid && p.exitCode === null) spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true }) }
 
 let server: ChildProcess | null = null, seq = 0
@@ -61,5 +61,6 @@ export function job(id: string, name: string, args: object, onEvent: (e: any) =>
   gpu = r.catch(() => {})
   return r
 }
+export const busy = () => jobs.size > 0
 export function cancel(id: string) { const j = jobs.get(id); if (j) { j.cancelled = true; if (j.proc) killTree(j.proc) } }
 export function stopAll() { for (const j of jobs.values()) if (j.proc) killTree(j.proc); if (server) killTree(server) }
