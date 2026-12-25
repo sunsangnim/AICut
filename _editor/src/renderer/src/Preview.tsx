@@ -1,6 +1,8 @@
 import { type Cam, camH, cellOf, fitCam, keepCorner } from '../../core/camera'
+import { cardRatio } from '../../core/card'
 import { overlaysOn } from '../../core/timeline'
 import { frameCut } from './Camera'
+import { CardEdit } from './CardEdit'
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, clock, isVideo } from './api'
@@ -54,7 +56,7 @@ function Handles({ k }: { k: number }) {
     const m: Cam | undefined = cfg.items[i.n].cam; if (m) boxes.push({ s: { kind: 'items', id: cfg.items[i.n]._id }, x: m.x, y: m.y, w: m.w, h: camH(m), o: m })
     for (const o of overlaysOn(cfg, p, i.n)) if (src >= o.t[0] && src <= o.t[1]) {
       const v = document.querySelector('canvas') && (player as any).vids.get(o._id)?.el, im = o.img && (player as any).imgs.get(`${S.project!.base}\\${o.img.replaceAll('/', '\\')}`)
-      const r = v?.videoWidth ? v.videoHeight / v.videoWidth : im?.naturalWidth ? im.naturalHeight / im.naturalWidth : 1, w = o.w ?? 200, h = w * r
+      const r = v?.videoWidth ? v.videoHeight / v.videoWidth : im?.naturalWidth ? im.naturalHeight / im.naturalWidth : o.card ? cardRatio(o.card, W > H) : 1, w = o.w ?? 200, h = w * r
       const [x, y] = o.track ? o.track[0].slice(1) : o.anchor_br ? [o.anchor_br[0] - w, o.anchor_br[1] - h] : [o.x, o.y]
       boxes.push({ s: { kind: 'overlays', id: o._id }, x, y, w, h, o })
     }
@@ -67,8 +69,12 @@ function Handles({ k }: { k: number }) {
     const left = c.left ?? cfg.pos_left, y = c.pos ? c.pos[1] - h / 2 : cfg.caption_bottom ? cfg.caption_bottom - h : cfg.caption_y ?? H - 560
     boxes.push({ s: { kind: 'captions', id: c._id }, x: c.pos ? (left ? c.pos[0] : c.pos[0] - w / 2) : (W - w) / 2, y, w, h, o: c, text: c.text })
   }
+  const canEdit = (b: typeof boxes[0]) => b.text != null || !!b.o.card
+  const gone = !!edit && !boxes.some(b => b.s.id === edit); useEffect(() => { if (gone) setEdit(null) }, [gone])
   const grab = (e: React.PointerEvent, b: typeof boxes[0], size: boolean) => {
-    if (e.button || edit) return
+    if (e.button) return
+    if (edit) (document.activeElement as HTMLElement)?.blur?.() // 고치던 글을 먼저 확정한다
+    const again = !size && canEdit(b) && S.sel?.id === b.s.id
     e.stopPropagation(); e.preventDefault(); player.pause(); set({ sel: b.s })
     const x0 = e.clientX, y0 = e.clientY; let on = false, base = S.cfg, fs = times.get(b.s.id)?.[2]
     const move = (m: PointerEvent) => {
@@ -92,7 +98,7 @@ function Handles({ k }: { k: number }) {
       else { let x = Math.round(o.x + dx); const mid = !m.altKey && Math.abs(x + b.w / 2 - W / 2) < 14; if (mid) x = Math.round((W - b.w) / 2); setSnap(mid); c = { x, y: Math.round(o.y + dy) } }
       live(patch(base, b.s, c))
     }
-    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); setSnap(false); if (on) drop() }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); setSnap(false); if (on) drop(); else if (again) setEdit(b.s.id) }
     addEventListener('pointermove', move); addEventListener('pointerup', up)
   }
   const cur = boxes.find(b => b.s.id === sel?.id), tall = H > W, band = cfg.title_band ?? 300, vb = band + (cfg.video_h ?? H - band)
@@ -101,8 +107,9 @@ function Handles({ k }: { k: number }) {
     {snap && <div className="mid" />}
     {out && <div className="safe" style={{ left: 90 * k, right: 150 * k, top: 150 * k, bottom: (H - vb + 100) * k }} />}
     {boxes.map(b => <div key={b.s.id} className={(b.s.kind === 'items' ? 'box cam' : 'box') + (sel?.id === b.s.id ? ' on' : '')} style={{ left: b.x * k, top: b.y * k, width: b.w * k, height: b.h * k }}
-      onPointerDown={e => grab(e, b, false)} onDoubleClick={() => { if (b.text != null) setEdit(b.s.id); else if (b.s.kind === 'items') frameCut(b.s.id) }}>
-      {edit === b.s.id ? <CapInput s={b.s} done={() => setEdit(null)} /> : sel?.id === b.s.id && <i onPointerDown={e => grab(e, b, true)} />}
+      title={canEdit(b) && edit !== b.s.id ? (sel?.id === b.s.id ? '한 번 더 누르면 글을 고쳐요' : '누르면 골라지고, 한 번 더 누르면 글을 고쳐요') : undefined}
+      onPointerDown={e => grab(e, b, false)} onDoubleClick={() => { if (canEdit(b)) setEdit(b.s.id); else if (b.s.kind === 'items') frameCut(b.s.id) }}>
+      {edit === b.s.id ? b.o.card ? <CardEdit s={b.s} w={b.w} k={k} done={() => setEdit(e => e === b.s.id ? null : e)} /> : <CapInput s={b.s} font={(times.get(b.s.id)?.[2] ?? 72) / 1.18 * k} done={() => setEdit(e => e === b.s.id ? null : e)} /> : sel?.id === b.s.id && <i onPointerDown={e => grab(e, b, true)} />}
     </div>)}
   </div>
 }
@@ -110,11 +117,13 @@ let mc: CanvasRenderingContext2D
 const measure = () => mc ??= document.createElement('canvas').getContext('2d')!
 
 /** 자막 글 고치기. Enter 확정, Shift+Enter 줄바꿈, Esc 취소 */
-export function CapInput({ s, done }: { s: Sel; done?: () => void }) {
+export function CapInput({ s, done, font }: { s: Sel; done?: () => void; font?: number }) {
   const text = useStore(x => find(x.cfg, s)?.text ?? ''), [v, setV] = useState(text.replaceAll('\\N', '\n')), began = useRef(false), base = useRef(S.cfg)
   useEffect(() => { if (!began.current) setV(text.replaceAll('\\N', '\n')) }, [text])
   const end = (keep: boolean) => { if (began.current) { began.current = false; if (!keep) live(base.current); drop() } done?.() }
-  return <textarea aria-label="글 편집" className="capinput" autoFocus={!!done} value={v} rows={Math.max(v.split('\n').length, 1)} onPointerDown={e => e.stopPropagation()}
+  const latest = useRef(end); latest.current = end
+  useEffect(() => () => latest.current(true), []) // 고치는 중에 자막이 화면에서 사라져도 고친 글을 남긴다
+  return <textarea aria-label="글 편집" className="capinput" style={font ? { fontSize: Math.max(font, 13) } : undefined} autoFocus={!!done} value={v} rows={Math.max(v.split('\n').length, 1)} onPointerDown={e => e.stopPropagation()}
     onFocus={e => { if (done) e.target.select() }}
     onChange={e => { if (!began.current) { began.current = true; base.current = S.cfg; hold() } setV(e.target.value); live(patch(S.cfg, s, { text: e.target.value.replaceAll('\n', '\\N') })) }}
     onBlur={() => end(true)} onKeyDown={e => {

@@ -159,6 +159,8 @@ export class Player {
     else { if (!el.paused) el.pause(); if (far > 0.008 && !el.seeking) el.currentTime = want }
     return el.readyState >= 2 && !(el.seeking && far > 0.15)
   }
+  /** 그림이 준비될 때까지 (길어도 2초) 기다린다 */
+  async ready(rel: string) { for (let n = 0; n < 100 && !this.image(rel); n++) await new Promise(r => setTimeout(r, 20)) }
   private image(rel: string) {
     const path = join(S.project!.base, rel); let i = this.imgs.get(path)
     if (!i) { i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => { this.dirty = true }; i.src = mediaUrl(path); this.imgs.set(path, i) }

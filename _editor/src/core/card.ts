@@ -28,3 +28,16 @@ export function moveKin(cfg: Cfg, id: string, d0: number, d1: number, move: bool
   return { ...cfg, items: cfg.items.map(i => (i.overlays ?? []).some((o: any) => o.card_of === id) ? { ...i, overlays: i.overlays.map((o: any) => o.card_of === id ? kin(o) : o) } : i) }
 }
 export const dropKin = (cfg: Cfg, id: string): Cfg => ({ ...cfg, items: cfg.items.map(i => (i.overlays ?? []).some((o: any) => o.card_of === id) ? { ...i, overlays: i.overlays.filter((o: any) => o.card_of !== id) } : i) })
+
+/** 카드 그림 안에서 후원 줄과 메시지 상자가 차지하는 높이 (py/card.py places 와 같은 비율). w = 화면에 놓인 카드 폭 */
+export function parts(w: number, wide: boolean) {
+  const k = w / (wide ? 1520 : 860)
+  return { k, line: (wide ? 103 : 106) * k, text: 280 * k }
+}
+/** 고친 글로 바꾼 카드. 이름이 바뀌면 모자이크는 새 이름에 맞춰 다시 정한다 */
+export function rewrite(old: Card, to: { name: string; amount: string; text: string }): Card {
+  const name = to.name.trim() || '익명의 후원자', { mosaic, ...rest } = old
+  return tidy({ ...rest, name, amount: to.amount.trim(), text: to.text.trim(), ...(mosaic != null && name === old.name ? { mosaic } : {}) })
+}
+/** 카드 그림의 세로/가로. 그림을 다 읽기 전에도 누를 자리를 맞게 잡는다 */
+export const cardRatio = (card: Card, wide: boolean) => { const p = parts(1, wide); return p.line + (String(card.text ?? '').trim() ? p.text : 0) }

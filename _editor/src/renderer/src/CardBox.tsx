@@ -13,6 +13,8 @@ import { at, commit, fail, height, newId, placed, S, toast, useStore, width } fr
 const DIR = '사용소스\\도네카드'
 const draw = (card: Card, dir: string) => { const c = cellOf(S.cfg); return api.ask('card', { card: { ...card, mosaic: card.mosaic ?? hides(card.name) }, size: [width(), height()], band: c.band, vh: c.vh, dir }) }
 const keep = (base: string, r: any) => ({ img: r.img.slice(base.length + 1).replaceAll('\\', '/'), x: r.x, y: r.y, w: r.w })
+/** 글을 고친 카드를 다시 그려 작업 폴더에 두고 그 경로를 준다 */
+export const redraw = async (card: Card) => { const base = S.project!.base; return keep(base, await draw(card, join(base, DIR))).img }
 
 /** AI가 card 만 적어 둔 자리에 그림, 자리, 뒤 흐림, 짤을 채운다 */
 export async function dressCards(before: Cfg, after: Cfg, note: (t: string) => void): Promise<Cfg> {

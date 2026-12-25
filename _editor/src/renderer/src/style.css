@@ -98,7 +98,14 @@ main,footer,.lib,.chat { display:flex; flex-direction:column }
 .empty svg { color:var(--ac) }
 .stagebox{flex:1;min-height:0;display:grid;place-items:center;background:#141414;overflow:hidden}.stage{position:relative;background:#000;box-shadow:0 0 0 1px var(--ln)}.stage>canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.stage>canvas.subs,.stage>canvas.warps{z-index:1}.stage>canvas.topfx{z-index:2}
 .handles{container-type:inline-size;position:absolute;inset:0;z-index:3;overflow:hidden}.box{position:absolute;cursor:move;border:1px solid transparent}.box:hover{border-color:#fff8}.box.on{border:1.5px solid var(--ac)}.box>i{position:absolute;right:-6px;bottom:-6px;width:13px;height:13px;background:var(--ac);border:2px solid #fff;border-radius:2px;cursor:nwse-resize}
-.box .capinput{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:min(220px,90cqw);width:min(90cqw,max(100%,220px));text-align:center;box-shadow:0 4px 20px #000c}.mid{position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed var(--bl)}.safe{position:absolute;border:1px dashed #ffb02e;pointer-events:none}
+.box .capinput{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-width:min(220px,90cqw);width:min(90cqw,max(100%,220px));text-align:center;box-shadow:0 4px 20px #000c}
+.box .capinput { font-family:"Cafe24 Ssurround","Pretendard",sans-serif; line-height:1.18; padding:3px 6px; color:#fff; background:#141414f2; field-sizing:content; width:auto; min-width:max(100%,90px); max-width:96cqw }
+.cardedit { position:absolute; left:0; top:0; width:100%; cursor:default; font-weight:700 }
+.cardedit input,.cardedit textarea { font:inherit; color:inherit; background:none; border:0; border-radius:3px; padding:0 2px; margin:0; min-width:1.5em; field-sizing:content; text-align:center; outline:1px dashed #fff6 }
+.cardedit input:focus,.cardedit textarea:focus { outline:1.5px solid var(--ac) }
+.cline { display:flex; align-items:center; justify-content:safe center; gap:.2em; overflow:hidden; white-space:nowrap; background:#141414; color:#fff } .cardedit .cname { color:#5de0a0 } .cardedit .camount { color:#ffd24a }
+.ctext { display:flex; align-items:center; justify-content:center; box-sizing:border-box; overflow:hidden; background:#141414; color:#fff } .cardedit .ctext textarea { width:100%; resize:none; line-height:1.23; overflow:hidden; word-break:keep-all; overflow-wrap:anywhere }
+.mid{position:absolute;left:50%;top:0;bottom:0;border-left:1px dashed var(--bl)}.safe{position:absolute;border:1px dashed #ffb02e;pointer-events:none}
 
 .edgeWarning { display:none; margin-left:auto; color:#ffbd55; white-space:nowrap }
 main:has(.safe) .edgeWarning { display:inline }
