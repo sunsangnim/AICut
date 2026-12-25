@@ -1,0 +1,106 @@
+import { type ChildProcess, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { AIS, type AiEvent, type AiId, reader } from '../core/ai'
+import { cleanEnv, findAi } from './ais'
+import { CHANNEL, RULES, ROOT, SOURCES, TOOLS, WORKS } from './paths'
+import { getSettings, readJson, writeJson } from './project'
+import { isDoc } from '../core/image'
+import { killTree } from './worker'
+
+export interface Turn { who: AiId; session?: string; text: string; files: string[]; base: string; cfg: any; context: string; history?: string; kind?: 'image' }
+
+const FILE = '_ai작업.compose.json'
+const rules = () => existsSync(RULES) ? `- 사용자가 정한 규칙과 기록은 "${RULES}" 에 있다. 길 수 있으니 통째로 읽지 말고 Grep 으로 필요한 부분만 찾는다.\n` : ''
+const GUIDE = (base: string) => `너는 영상 편집 프로그램 AICut 안의 편집 도우미다. 항상 한국어로 짧게 답한다.
+- 편집 내용은 작업 폴더의 "${FILE}" 하나에 있다. 편집은 이 파일을 고쳐서 한다. 다른 *.compose.json 은 고치지 않는다. 저장하면 프로그램이 화면에 반영한다.
+- 이 파일은 사용자가 보고 있는 편집본의 사본이다. 각 항목의 "_id" 는 그대로 두고, 새 항목에는 _id 를 넣지 않는다. 모르는 값과 "_" 로 시작하는 메모는 건드리지 않는다.
+- 시킨 것만 한다. 말하지 않은 효과·자막·위치·음량은 바꾸거나 더하지 않는다. 애매하면 고치지 말고 묻는다.
+- 파일 형식 설명은 "${join(TOOLS, 'compose_short.py')}" 맨 위 설명글에 있다. items 의 in/out, 자막 s/e, overlays 의 t 는 소스 시각이고, sfx 의 at 은 완성본 시각이다. 자막에 align 은 넣지 않는다 (사용자가 맞춘 시각이 바뀐다).
+${rules()}- 짤·움짤·효과음·영상 소스는 "${SOURCES}" 에 있다. 쓸 파일은 작업 폴더 "${base}" 의 "사용소스" 아래로 복사하고 상대 경로로 적는다. 사용자가 첨부한 파일도 똑같이 한다.
+- 움짤(gif)은 바로 못 얹는다. ffmpeg 로 필요한 길이만큼 반복한 60fps 영상으로 바꾼 뒤 overlays 의 video 로 넣는다.
+- 전체 렌더는 하지 않는다 (사용자가 버튼으로 한다). "${join(ROOT, '_secrets')}" 폴더는 읽지 않는다.
+- 권한이 막히면 돌아가지 말고, 무엇이 막혔는지 말한다.`
+
+const IMAGE = '_ai작업.image.json'
+const IMAGE_GUIDE = (base: string) => `너는 영상 편집 프로그램 AICut 안의 썸네일 도우미다. 항상 한국어로 짧게 답한다.
+- 이미지 한 장의 내용은 작업 폴더의 "${IMAGE}" 하나에 있다. 이 파일을 고쳐서 편집한다. 저장하면 프로그램이 다시 그린다. 첨부 중 "_지금이미지.png" 가 지금 모습이니 먼저 본다.
+- 형식: { size:[가로,세로], bg:"#색", layers:[아래에 깔리는 것부터] }. 좌표는 완성본 픽셀이고 x·y 는 레이어의 가운데다.
+- 공통 값: type, x, y, rot(도), opacity(0~1), hidden, lock, stroke(테두리 두께), strokeColor, shadow(번짐), shadowColor, shadowX, shadowY.
+- type "image": img(작업 폴더 기준 경로), w(보이는 폭. 높이는 비율대로), crop([왼쪽,위,오른쪽,아래] 잘라 낸 비율 0~1), mask(누끼. 건드리지 않는다), flip, bright·contrast·sat(1이 원래), blur, radius.
+- type "text": text(줄바꿈 \\n, *별표*로 감싼 곳은 강조색), font, size, color, hl(강조색), align(left|center|right), lh(줄 간격 1.1), box(글 뒤 상자 색. 없으면 뺀다), boxPad.
+- font 는 다음 중 하나: BagelFatOne-Regular, BlackHanSans-Regular, Cafe24Ssurround, DoHyeon-Regular, Gaegu-Bold, GamjaFlower-Regular, Jalnan2TTF, Jua-Regular, Pretendard-Black, Pretendard-Bold, Pretendard-ExtraBold, Pretendard-SemiBold.
+- 각 레이어의 "_id" 는 그대로 두고 새 레이어에는 _id 를 넣지 않는다. 시킨 것만 한다. 애매하면 고치지 말고 묻는다.
+- 누끼가 필요한 image 레이어에는 "_cut":"char"(캐릭터) 또는 "_cut":"thing"(사물)을 적는다. 프로그램이 따 준다. 직접 따지 않는다.
+- 영상 장면이 필요하면 ffmpeg 로 원래 크기 그대로 뽑아 "썸네일/소스" 에 넣는다. 짤은 "${SOURCES}" 에서 찾아 "사용소스" 아래로 복사해 쓴다.
+- 사람이나 캐릭터를 AI 로 그리거나 AI 로 확대하지 않는다. "${join(ROOT, '_secrets')}" 폴더는 읽지 않는다.
+${rules()}- 권한이 막히면 돌아가지 말고, 무엇이 막혔는지 말한다. 작업 폴더: "${base}"`
+
+let running: { proc: ChildProcess; stopped: boolean } | null = null
+export function stopAi() { if (running) { running.stopped = true; killTree(running.proc) } }
+
+/** 제미나이는 윈도우에서 명령 허용 규칙을 정규식으로만 맞춘다. 뒤에 다른 명령을 이어 붙이지 못하게 ; & | 등은 막는다. */
+const SAFE = ['ffmpeg', 'ffprobe', 'cp', 'Copy-Item', 'ls', 'dir', 'Get-ChildItem', 'mkdir'].map(c => `command(regex:${c}( [^;&|<>\`$(){}\\r\\n]*)?)`)
+const EXTRA: Partial<Record<AiId, string>> = { gemini: '- 명령은 한 번에 하나씩 실행한다. ; && | 로 묶지 않는다. 답에 파일 링크를 만들지 않는다.', grok: '- 명령은 한 번에 하나씩 실행한다.' }
+const IMG = /\.(png|jpe?g|webp|gif)$/i
+
+export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
+  if (running) throw new Error('AI가 아직 앞의 일을 하고 있어요')
+  const image = t.kind === 'image', file = join(t.base, image ? IMAGE : FILE)
+  await writeJson(file, t.cfg)
+  const guide = (image ? IMAGE_GUIDE : GUIDE)(t.base)
+  const prompt = [
+    t.who === 'claude' ? '' : [guide, EXTRA[t.who]].filter(Boolean).join('\n'),
+    t.history ? `[지금까지 다른 AI와 나눈 대화]\n${t.history}` : '',
+    `[지금 편집 상태]\n${t.context}`,
+    t.files.length ? `[첨부 파일]\n${t.files.join('\n')}` : '',
+    `[요청]\n${t.text}`,
+  ].filter(Boolean).join('\n\n')
+
+  const set = (await getSettings()).ais[t.who] ?? {}, name = AIS.find(a => a.id === t.who)!.name, ai = findAi(t.who, set.path)
+  if (!ai) throw new Error(`${name} 실행 파일을 찾지 못했어요. 설정의 AI 연결에서 확인해 주세요`)
+  const secrets = join(ROOT, '_secrets').replaceAll('\\', '/'), dirs = [...new Set([CHANNEL, SOURCES, WORKS])].filter(d => existsSync(d)), add = dirs.flatMap(d => ['--add-dir', d]), model = set.model ? ['--model', set.model] : []
+  let args: string[], input = prompt, ask = ''
+  if (t.who === 'claude') {
+    args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', ...model,
+      '--settings', JSON.stringify({ enabledPlugins: {}, permissions: { deny: [`Read(${secrets.replace(/^([A-Z]):/i, (_, d) => `//${d.toLowerCase()}`)}/**)`] } }), '--append-system-prompt', guide,
+      ...add, '--allowedTools', 'Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash(ffmpeg *)', 'Bash(ffprobe *)', 'Bash(cp *)', 'Bash(ls *)', 'Bash(mkdir *)',
+      ...(t.session ? ['--resume', t.session] : [])]
+  } else if (t.who === 'codex') {
+    const img = t.files.filter(f => IMG.test(f)).map(f => `--image=${f}`)
+    args = ['exec', '-s', 'workspace-write', '-C', t.base, ...model, ...(t.session ? ['resume', '--json', '--skip-git-repo-check', ...img, t.session, '-'] : ['--json', '--skip-git-repo-check', ...img, '-'])]
+  } else if (t.who === 'gemini') {
+    args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--no-server', '--mode', 'accept-edits', ...model, ...add, // --no-server: 멈추면 정말 멈추게
+      '--settings', JSON.stringify({ permissions: { allow: [...SAFE, ...[...dirs, ...(existsSync(RULES) ? [join(RULES, '..')] : []), TOOLS].map(d => `read_file(${d.replaceAll('\\', '/')})`)], deny: [`read_file(${secrets})`, `write_file(${secrets})`] } }),
+      ...(t.session ? ['--conversation', t.session] : [])]
+    input = JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n'
+  } else { // 그록은 표준입력을 읽지 않아서 파일로 넘긴다
+    ask = join(tmpdir(), `aicut-${process.pid}-${Date.now()}.txt`); await writeFile(ask, prompt, 'utf8'); input = ''
+    args = ['--prompt-file', ask, '--output-format', 'streaming-json', '--cwd', t.base, '--permission-mode', 'acceptEdits', ...model, ...add,
+      ...['ffmpeg', 'ffprobe', 'cp', 'Copy-Item', 'ls', 'mkdir'].flatMap(c => ['--allow', `Bash(${c} *)`]), '--deny', `Read(${secrets}/**)`, '--deny', 'Read(**/_secrets/**)', '--deny', 'Edit(**/_secrets/**)',
+      ...(t.session ? ['--resume', t.session] : [])]
+  }
+  const proc = spawn(ai.cmd, [...ai.pre, ...args], { cwd: t.base, env: cleanEnv(), windowsHide: true })
+  const me = running = { proc, stopped: false }
+  const out = reader(t.who, on, t.session)
+  let err = ''
+  proc.stderr!.on('data', d => { err = (err + d).slice(-1500) })
+  createInterface({ input: proc.stdout! }).on('line', out.line)
+  proc.stdin!.on('error', () => {})
+  proc.stdin!.end(input)
+  try {
+    const code = await new Promise<number | null>((ok, no) => { proc.on('error', no); proc.on('close', ok) })
+    if (!me.stopped && (out.error || code)) throw new Error(out.error || err.trim().split('\n').pop() || `AI가 오류로 끝났어요 (${code})`)
+    let cfg: any = null, bad = ''
+    if (!me.stopped) {
+      try {
+        cfg = await readJson(file)
+        if (image ? !isDoc(cfg) : !Array.isArray(cfg.items) || cfg.items.some((i: any) => !i.src || !(i.out > i.in))) throw 0
+      } catch { cfg = null; bad = 'AI가 쓴 편집 파일이 깨져 있어 반영하지 않았어요' }
+    }
+    return { session: out.session, cfg, bad, stopped: me.stopped }
+  } finally { running = null; await rm(file, { force: true }); if (ask) await rm(ask, { force: true }) }
+}

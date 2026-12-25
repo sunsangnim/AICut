@@ -1,0 +1,3 @@
+{ "compilerOptions": { "target": "ES2023", "module": "ESNext", "moduleResolution": "bundler", "jsx": "react-jsx", "strict": true, "noImplicitAny": true,
+  "skipLibCheck": true, "allowImportingTsExtensions": true, "noEmit": true, "types": ["node", "vite/client"], "lib": ["ES2023", "DOM", "DOM.Iterable"] },
+  "include": ["src", "tests", "electron.vite.config.ts"] }

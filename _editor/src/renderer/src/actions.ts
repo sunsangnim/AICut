@@ -1,0 +1,142 @@
+import { removeItem, round, splitAt } from '../../core/timeline'
+import { api, fileName, isAudio, isImage, isVideo, join } from './api'
+import { player } from './player'
+import { needPack } from './packs'
+import { C } from './prefs'
+import { add, at, commit, fail, find, height, itemOfOverlay, load, newId, placed, runJob, S, save, type Sel, set, toast, total, width, without } from './store'
+
+export const LONG = 600 // 10분 넘으면 쓸 구간만 잘라 온다
+let askRange: (src: string, m: any) => void = () => {}
+export const onAskRange = (f: typeof askRange) => { askRange = f }
+
+export async function addClip(src: string, range?: [number, number]) {
+  const p = S.project; if (!p) return toast('먼저 작업을 열거나 새로 만들어 주세요', true)
+  try {
+    const m = await api.ask('probe', { src })
+    if (!m.w) return toast('영상 파일이 아니에요', true)
+    if (!range && m.dur > LONG) return askRange(src, m)
+    let rel: string, dur = m.dur
+    if (range || m.astart - m.vstart > 0.05 || m.vcodec !== 'h264') {
+      const [a, b] = range ?? [0, m.dur], n = fileName(src).replace(/\.[^.]+$/, '')
+      const out = await api.fresh(p.base, 'source', range ? `${n}_${Math.round(a)}-${Math.round(b)}.mp4` : `${n}.mp4`)
+      const r = await runJob('extract', '영상 가져오는 중', { src, a, b, out })
+      rel = await api.bring(p.base, out, 'source'); dur = r.dur
+    } else rel = await api.bring(p.base, src, 'source')
+    if (S.project?.spec !== p.spec) return
+    commit(add(S.cfg, 'items', { kind: 'clip', src: rel, in: 0, out: round(dur), layout: width() > height() ? 'full' : 'fill', track: false, focus_x: 0.5 }))
+  } catch (e) { fail(e) }
+}
+/** 짤·움짤·영상을 T 시각 화면에 얹는다 */
+export async function addOverlay(src: string, T = player.T, pos?: [number, number]) {
+  const p = S.project; if (!p || !S.cfg.items.length) return toast('먼저 영상을 넣어 주세요', true)
+  try {
+    const place = placed(), s = at(T), i = place[s.item], t = Math.max(s.t, i.a)
+    const gif = /\.gif$/i.test(src), m = await api.ask('probe', { src })
+    const dur = round(Math.min(gif || isImage(src) ? C.edit.stillDur : m.dur, Math.max(i.b - t, 0.3))), W = width(), H = height()
+    let o: any
+    if (isImage(src) && !gif) o = { img: await api.bring(p.base, src, '사용소스/짤') }
+    else if (gif) {
+      await api.bring(p.base, src, '사용소스/움짤')
+      const out = await api.fresh(p.base, 'source', fileName(src).replace(/\.gif$/i, '.mp4'))
+      const r = await runJob('gif', '움짤 준비하는 중', { src, dur: Math.max(i.b - t, dur), out }) // 나중에 늘려도 계속 움직이게 컷 끝까지 반복해 둔다
+      o = { video: await api.bring(p.base, r.out, 'source'), video_t0: t }
+    } else o = { video: await api.bring(p.base, src, '사용소스/영상'), video_t0: t }
+    const w = Math.round(Math.min(W * 0.35, (H * 0.3) * (m.w || 1) / (m.h || 1))), h = w * (m.h || 1) / (m.w || 1), id = newId()
+    const [cx, cy] = pos ?? [W / 2, H / 2]
+    Object.assign(o, { _id: id, t: [t, round(t + dur)], fade: [0, 0], w, x: Math.round(cx - w / 2), y: Math.round(cy - h / 2) })
+    if (S.project?.spec !== p.spec) return
+    commit({ ...S.cfg, items: S.cfg.items.map((x, n) => n === s.item ? { ...x, overlays: [...x.overlays ?? [], o] } : x) })
+    set({ sel: { kind: 'overlays', id } })
+  } catch (e) { fail(e) }
+}
+export async function addSfx(src: string, T = player.T) {
+  const p = S.project; if (!p) return
+  try {
+    const rel = await api.bring(p.base, src, '사용소스/효과음'), id = newId()
+    if (S.project?.spec !== p.spec) return
+    commit(add(S.cfg, 'sfx', { _id: id, src: rel, at: round(T), gain_db: C.edit.sfxDb })); set({ sel: { kind: 'sfx', id } })
+  } catch (e) { fail(e) }
+}
+export function addCaption(T = player.T) {
+  if (!S.cfg.items.length) return
+  const s = at(T), i = placed()[s.item], id = newId()
+  commit(add(S.cfg, 'captions', { _id: id, item: s.item, s: s.t, e: round(Math.min(s.t + 1.5, i.b + i.tail)), text: '새 자막' })); set({ sel: { kind: 'captions', id } })
+}
+export async function dropFile(path: string, T?: number, pos?: [number, number], asClip = false) {
+  if (/\.compose\.json$/i.test(path)) return load(api.open(path))
+  if (isAudio(path)) return addSfx(path, T)
+  if (isVideo(path) && (asClip || !S.cfg.items.length)) return addClip(path)
+  if (isImage(path) || isVideo(path)) return addOverlay(path, T, pos)
+  toast(`넣을 수 없는 파일이에요: ${fileName(path)}`, true)
+}
+/** 탐색기나 소스 목록에서 끌어온 것 */
+export function dropped(e: React.DragEvent): string[] {
+  e.preventDefault()
+  const own = e.dataTransfer.getData('application/x-source')
+  return own ? [own] : [...e.dataTransfer.files].map(f => window.bridge.pathOf(f)).filter(Boolean)
+}
+export function remove(s: Sel | null) {
+  if (!s) return
+  if (s.kind === 'items') {
+    const r = removeItem(S.cfg, S.cfg.items.findIndex(i => i._id === s.id)); commit(r.cfg)
+    if (r.lost.length) toast(`이 컷에 있던 ${r.lost.length}개를 확인해 주세요: ${r.lost.slice(0, 4).join(', ')}. 되돌리기로 살릴 수 있어요`)
+  } else commit(without(S.cfg, s))
+  set({ sel: null })
+}
+export const split = () => { const c = splitAt(S.cfg, player.T); if (c === S.cfg) toast('여기서는 나눌 수 없어요'); else commit(c) }
+export function stamp(lat: number) {
+  if (!S.cfg.items.length) return
+  const T = Math.max(player.T - (player.playing ? lat / 1000 * player.rate : 0), 0), s = at(T)
+  commit(add(S.cfg, '_stamps', { _id: newId(), item: s.item, t: s.t }))
+}
+export function unstamp() { const l = S.cfg._stamps ?? []; if (l.length) commit(without(S.cfg, { kind: '_stamps', id: l.at(-1)._id })) }
+
+export async function draft() {
+  const p = S.project, cfg = S.cfg; if (!p) return
+  const has = (n: number) => (cfg.captions ?? []).some((c: any) => c.item === n), one = S.sel?.kind === 'items' ? cfg.items.findIndex(i => i._id === S.sel!.id) : -1
+  const todo = (one >= 0 ? [one] : cfg.items.map((_, n) => n)).filter(n => cfg.items[n].kind === 'clip' && !has(n))
+  if (!cfg.items.length) return toast('먼저 영상을 넣어 주세요', true)
+  if (!todo.length) return toast('자막이 없는 컷이 없어요. 다시 따려면 그 컷의 자막을 먼저 지워 주세요')
+  if (!await needPack('voice')) return
+  try {
+    for (const src of new Set(todo.map(n => cfg.items[n].src as string))) {
+      const items = todo.filter(n => cfg.items[n].src === src).map(n => cfg.items[n])
+      const r = await runJob('draft', '자막 초안', { src: join(p.base, src), ranges: items.map(i => [i.in, i.out]), glossary: C.edit.glossary })
+      if (S.project?.spec !== p.spec) return
+      const fresh = r.captions.flatMap((l: any[], k: number) => { const n = S.cfg.items.findIndex(i => i._id === items[k]._id); return n < 0 ? [] : l.map(c => ({ item: n, ...c, s: Math.max(c.s, items[k].in), e: Math.min(c.e, items[k].out) })) })
+      if (!fresh.length) { toast('말소리를 찾지 못했어요'); continue }
+      commit({ ...S.cfg, captions: [...S.cfg.captions ?? [], ...fresh] })
+      toast(`자막 ${fresh.length}줄을 만들었어요. 눌러서 고쳐 주세요`)
+    }
+  } catch (e) { fail(e) }
+}
+export async function render(range?: [number, number]) {
+  const p = S.project; if (!p) return
+  if (!S.cfg.items.length) return toast('먼저 영상을 넣어 주세요', true)
+  const lost = [...S.cfg.sfx ?? [], ...S.cfg.vfx ?? []].filter((x: any) => x._lost)
+  if (S.info?.missing.length) return toast(`없는 파일이 있어서 렌더할 수 없어요: ${S.info.missing.map(fileName).join(', ')}`, true)
+  if (!range && lost.length) return toast(`장면이 잘려 나간 효과음 ${lost.length}개를 먼저 정해 주세요 (주황색 표시)`, true)
+  try {
+    await save()
+    player.pause()
+    const spec = range ? p.spec : await api.version(p.spec, S.cfg)
+    const out = range ? await api.fresh(p.base, '.edit/구간', '구간.mp4') : ''
+    const r = await runJob('render', range ? '구간 렌더 중' : '렌더 중', { spec, stem: range ? `${p.stem}.구간` : p.stem, part: range ? { range, height: height() > width() ? 960 : 720, out } : null }, range ? range[1] - range[0] : total())
+    toast(range ? '구간 렌더가 끝났어요' : '렌더가 끝났어요', false, r.out)
+    if (range ? C.general.playRange : C.general.revealRender) range ? api.play(r.out) : api.reveal(r.out)
+  } catch (e) { fail(e) }
+}
+export async function relink(rel: string) {
+  const [f] = await api.pick('files'); if (!f || !S.project) return
+  const to = await api.bring(S.project.base, f, 'source')
+  const fix = (x: any): any => Array.isArray(x) ? x.map(fix) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ['src', 'img', 'video'].includes(k) && v === rel ? to : fix(v)])) : x
+  commit(fix(S.cfg))
+}
+/** AI 에게 같이 넘길 지금 상태 */
+export function context() {
+  const p = placed(), s = S.cfg.items.length ? at(player.T) : null, x = find(S.cfg, S.sel)
+  const lines = [`작업 폴더: ${S.project!.base}`, `재생 위치: 완성본 ${player.T.toFixed(3)}초` + (s ? ` (items[${s.item}] 의 소스 ${s.t.toFixed(3)}초)` : ''), `전체 길이: ${total().toFixed(2)}초, 화면 ${width()}×${height()}`]
+  if (S.sel && x) lines.push(`선택한 항목 ("이거"): ${S.sel.kind}${S.sel.kind === 'overlays' ? ` (items[${itemOfOverlay(S.cfg, S.sel.id)}])` : ''} ${JSON.stringify(x)}`)
+  ;(S.cfg._stamps ?? []).forEach((m: any, n: number) => { if (p[m.item]) lines.push(`스탬프 ${n + 1}번: 완성본 ${(p[m.item].off + p[m.item].lead + m.t - p[m.item].a).toFixed(3)}초 (items[${m.item}] 의 소스 ${m.t}초)`) })
+  return lines.join('\n')
+}

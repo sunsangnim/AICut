@@ -1,0 +1,18 @@
+# AICut과 렌더 엔진만 올린다.
+/*
+!/.gitignore
+!/README.md
+!/_editor/
+!/_tools/
+/_tools/*
+!/_tools/auto_short.py
+!/_tools/compose_short.py
+node_modules/
+out/
+/_editor/vendor/
+/_editor/dist/
+/_editor/docs/
+__pycache__/
+*.lnk
+*.log
+.env*

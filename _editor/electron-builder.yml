@@ -1,0 +1,31 @@
+appId: com.aicut.app
+productName: AICut
+copyright: AICut
+asar: false # 파이썬과 AI 가 폴더 안의 파일을 바로 읽는다
+npmRebuild: false
+directories: { output: dist }
+files: [out/**, py/*.py, py/*.txt, assets/icon.*, package.json, '!node_modules/**']
+extraResources:
+  - { from: ../_tools, to: _tools, filter: [auto_short.py, compose_short.py] }
+  - { from: vendor/python, to: python, filter: ['**/*', '!**/__pycache__'] }
+  - { from: vendor/bin, to: bin }
+  - { from: vendor/fonts, to: fonts }
+  - { from: vendor/licenses, to: licenses }
+electronLanguages: [ko, en-US]
+win:
+  target: nsis
+  icon: assets/icon.ico
+  artifactName: AICut-설치-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  selectPerMachineByDefault: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  installerLanguages: [ko_KR]
+  language: '1042'
+  installerIcon: assets/icon.ico
+  uninstallerIcon: assets/icon.ico
+  deleteAppDataOnUninstall: false
