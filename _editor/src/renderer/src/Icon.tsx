@@ -12,6 +12,7 @@ const paths = {
   muted: 'M3 9v6h4l5 4V5L7 9ZM16 9l6 6m0-6-6 6',
   prevCut: 'M19 5v14L8 12ZM5 5v14',
   nextCut: 'M5 5v14l11-7ZM19 5v14',
+  card: 'M3 5h18v14H3ZM7 10h6m-6 4h10M17 8.500v3',
   play: 'M6 4v16l13-8Z',
   pause: 'M6 5h4v14H6zM14 5h4v14h-4z',
   stop: 'M5 5h14v14H5Z',

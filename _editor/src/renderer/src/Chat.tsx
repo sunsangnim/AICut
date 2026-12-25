@@ -1,6 +1,7 @@
 import { AIS, type AiId, linkPaths, plainLinks } from '../../core/ai'
 import { AiIcon } from './AiIcon'
 import { C, connected, openSettings, setWho, usePrefs } from './prefs'
+import { dressCards } from './CardBox'
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { ensureIds, merge3, same } from '../../core/merge'
@@ -71,7 +72,7 @@ export function Chat() {
       if (r.cfg && img && !same(r.cfg, base)) {
         const c = Img.mergeAi(base, r.cfg); note('이미지에 반영했어요. 되돌리기(Ctrl+Z) 한 번이면 취소돼요.' + (c.length ? `\n그사이 직접 고친 값은 그대로 뒀어요:\n${c.map(x => '· ' + x).join('\n')}` : ''))
       } else if (r.cfg && !same(r.cfg, base)) {
-        const m = merge3(base, S.cfg, ensureIds(r.cfg)); commit(m.cfg)
+        const m = merge3(base, S.cfg, ensureIds(await dressCards(base, r.cfg, note))); commit(m.cfg)
         note('편집에 반영했어요. 되돌리기(Ctrl+Z) 한 번이면 취소돼요.' + (m.conflicts.length ? `\n그사이 직접 고친 값은 그대로 뒀어요:\n${m.conflicts.map(c => '· ' + c).join('\n')}` : ''))
       }
     } catch (e: any) { note('오류 · ' + (e?.message ?? e)) } finally { setBusy(''); setMsgs(m => { const x = sess.current[w]; if (x) x.seen = m.length; return [...m] }) }

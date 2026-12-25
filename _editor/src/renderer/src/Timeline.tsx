@@ -1,11 +1,12 @@
 import { useTime } from './Preview'
 import { Icon } from './Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { round, trimItem } from '../../core/timeline'
+import { closeGap, round, trimItem } from '../../core/timeline'
+import { moveKin } from '../../core/card'
 import { api, clock, fileName, join } from './api'
 import { addCaption, dropFiles, dropped } from './actions'
 import { player } from './player'
-import { capTimes, drop, fail, hold, live, patch, placed, S, type Sel, set, srcAt, toast, useStore } from './store'
+import { capTimes, commit, drop, fail, hold, live, patch, placed, S, type Sel, set, srcAt, toast, useStore } from './store'
 
 const ROWS = [['영상', 38], ['자막', 30], ['짤', 30], ['효과음', 30], ['소리', 44]] as const
 const TOP = 26, Y = ROWS.reduce<number[]>((a, r) => [...a, a.at(-1)! + r[1]], [TOP])
@@ -16,7 +17,7 @@ function Position() { return <b className="position">{clock(useTime())}</b> }
 export function Timeline({ range, setRange }: { range: [number, number] | null; setRange: (r: [number, number] | null) => void }) {
   const cfg = useStore(s => s.cfg), sel = useStore(s => s.sel), info = useStore(s => s.info), base = useStore(s => s.project?.base)
   const labels = useRef<HTMLDivElement>(null), wrap = useRef<HTMLDivElement>(null), head = useRef<HTMLDivElement>(null), [z, setZ] = useState(18), [durs, setDurs] = useState<Record<string, number>>({})
-  // 컷의 왼쪽 끝을 끄는 동안: 그 컷부터 뒤를 by 초만큼 밀어 그려서, 왼쪽 끝이 마우스를 따라오고 오른쪽은 제자리에 있게 한다. 놓으면 빈자리가 당겨진다
+  // 컷의 왼쪽 끝을 끄는데 뒤 컷이 밀리거나 당겨질 때: 끄는 동안은 by 초만큼 옮겨 그려서 왼쪽 끝이 마우스를 따라오게 한다
   const [slide, setSlide] = useState<{ n: number; at: number; by: number } | null>(null), [settle, setSettle] = useState(false)
   const px = (t: number, n?: number) => (slide && (n != null ? n >= slide.n : t >= slide.at - 1e-3) ? t + slide.by : t) * z
   const p = placed(), tot = p.length ? p.at(-1)!.off + p.at(-1)!.dd : 0, miss = new Set(info?.missing ?? [])
@@ -68,14 +69,14 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
         if (!edge) return
         const n = base.items.findIndex(i => i._id === b.s.id), it = base.items[n]
         const r = edge < 0 ? trimItem(base, n, Math.max(it.in + a - b.a, 0), it.out) : trimItem(base, n, it.in, Math.max(it.out + z1 - b.b, it.in + 0.05)); lost = r.lost; live(r.cfg)
-        if (edge < 0) { const by = p[n].dd - placed()[n].dd; setSlide(by > 0 || n ? { n, at: p[n].off, by } : null) }
+        if (edge < 0) { const q = placed()[n], by = p[n].off + q.a - p[n].a - q.off; setSlide(Math.abs(by) > 1e-3 && (by > 0 || n) ? { n, at: q.off, by } : null) }
       } else if (b.s.kind === 'captions' || b.s.kind === 'comments') live(patch(base, b.s, { s: srcAt(p, o.item, a), e: srcAt(p, o.item, z1) }))
       else if (b.s.kind === 'overlays') {
         const n = base.items.findIndex(i => (i.overlays ?? []).some((q: any) => q._id === b.s.id)), q = base.items[n].overlays.find((v: any) => v._id === b.s.id)
         const t0 = edge > 0 ? q.t[0] : srcAt(p, n, a), t1 = edge < 0 ? q.t[1] : edge ? srcAt(p, n, z1) : round(q.t[1] + t0 - q.t[0], 4), by = t0 - q.t[0]
         if (t0 >= p[n].b || t1 <= p[n].a) return
         const mv = (l: any[]) => l.map(k => [round(k[0] + by, 4), ...k.slice(1)])
-        live(patch(base, b.s, { t: [t0, t1], ...(!edge && q.video ? { video_t0: round((q.video_t0 ?? 0) + by, 4) } : {}), ...(!edge && q.track ? { track: mv(q.track) } : {}), ...(!edge && q.w_track ? { w_track: mv(q.w_track) } : {}) }))
+        live(moveKin(patch(base, b.s, { t: [t0, t1], ...(!edge && q.video ? { video_t0: round((q.video_t0 ?? 0) + by, 4) } : {}), ...(!edge && q.track ? { track: mv(q.track) } : {}), ...(!edge && q.w_track ? { w_track: mv(q.w_track) } : {}) }), b.s.id, by, t1 - q.t[1], !edge))
       } else if (edge > 0) live(patch(base, b.s, { dur: round(z1 - b.a) }))
       else if (edge < 0) live(patch(base, b.s, { at: round(a), t: undefined, item: undefined, from: round(Math.max((o.from ?? 0) + a - b.a, 0)), ...(o.dur ? { dur: round(o.dur - (a - b.a)) } : {}), _lost: undefined }))
       else live(patch(base, b.s, { at: round(a), t: undefined, item: undefined, _lost: undefined }))
@@ -122,6 +123,8 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
           style={{ left: px(b.a, b.s.kind === 'items' ? cfg.items.findIndex(i => i._id === b.s.id) : undefined), width: Math.max((b.b - b.a) * z - 1, 4), top: Y[b.row] + 2 + lane.get(b.s.id)! * h, height: h - 1, fontSize: n > 1 ? 9 : 11, lineHeight: `${Math.min(17, h - 3)}px` }}
           onPointerDown={e => grab(e, b, 0)} onDoubleClick={() => player.seek(b.a)}>
           {b.edges && (b.b - b.a) * z > 14 && <><i className="l" onPointerDown={e => grab(e, b, -1)} /><i className="r" onPointerDown={e => grab(e, b, 1)} /></>}<span>{(b.b - b.a) * z >= 27 && h >= 12 ? b.label : null}</span></div> })}
+        {p.map(i => i.gap > 0 && !slide && <div key={cfg.items[i.n]._id} className="gap" title={`빈 곳 ${i.gap.toFixed(1)}초 (완성본에서는 검은 화면이에요)`} style={{ left: (i.off - i.gap) * z, width: i.gap * z - 1, top: Y[0] + 2, height: ROWS[0][1] - 5 }}>
+          {i.gap * z > 18 && <button title="빈 곳을 없애고 앞으로 붙여요" aria-label="빈 곳 없애기" onPointerDown={e => e.stopPropagation()} onClick={() => commit(closeGap(S.cfg, i.n))}>{i.gap * z > 56 ? '붙이기' : <Icon name="close" size={12} />}</button>}</div>)}
         {base && cfg.items.map((it, n) => <Wave key={it._id} src={join(base, it.src)} a={p[n].a} b={p[n].b} x={px(p[n].off + p[n].lead, n)} z={z} y={Y[4]} h={ROWS[4][1]} />)}
         {(cfg._stamps ?? []).map((m: any, n: number) => p[m.item] && <div key={m._id} className={'stamp' + (sel?.id === m._id ? ' on' : '')} style={{ left: px(p[m.item].off + p[m.item].lead + m.t - p[m.item].a), height: Y[5] }}
           onPointerDown={e => { e.stopPropagation(); set({ sel: { kind: '_stamps', id: m._id } }); player.seek(p[m.item].off + p[m.item].lead + m.t - p[m.item].a) }}><span>{n + 1}</span></div>)}

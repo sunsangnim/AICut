@@ -16,7 +16,7 @@ export function reader(who: AiId, on: (e: AiEvent) => void, session?: string) {
   const r = { session, error: '', said: false }, blocked: string[] = []
   let step = -1, fresh = true
   const say = (text: string) => { r.said = true; on({ type: 'text', text }) }
-  const report = () => { if (blocked.length) { on({ type: 'new' }); say(`권한이 없어 막힌 일: ${[...new Set(blocked)].join(', ')}`) } }
+  const report = () => { if (blocked.length) { on({ type: 'new' }); say(`권한이 없어 막힌 일: ${[...new Set(blocked)].map(b => b.replace(/\s+/g, ' ')).map(b => b.length > 90 ? b.slice(0, 90) + '…' : b).join(', ')}`) } }
   const read: Record<AiId, (e: any) => void> = {
     claude: e => {
       if (e.session_id) r.session = e.session_id

@@ -9,7 +9,7 @@ import { commit, height, placed, S, toast, useStore } from './store'
 let show: (id: string | null) => void = () => {}
 /** 고른 컷, 없으면 지금 보이는 컷의 구도를 잡는다 */
 export function frameCut(id?: string) {
-  const p = placed(), here = p.find(i => player.T >= i.off && player.T < i.off + i.dd) ?? p.at(-1), it = id ?? (here && S.cfg.items[here.n]._id)
+  const p = placed(), here = p.find(i => player.T < i.off + i.dd) ?? p.at(-1), it = id ?? (here && S.cfg.items[here.n]._id)
   if (it) { player.pause(); show(it) }
 }
 export function Camera() {

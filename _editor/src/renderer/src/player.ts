@@ -264,6 +264,7 @@ export class Player {
       let pic: CanvasImageSource | null, pw = 0, ph = 0
       if (o.video) { const ov = this.vid(o._id, o.video, false); this.sync(ov, src - (o.video_t0 ?? 0), run && src >= o0); pic = ov.el.readyState >= 2 && !ov.bad ? ov.el : null; pw = ov.el.videoWidth; ph = ov.el.videoHeight }
       else { const im = this.image(o.img); pic = im; pw = im?.naturalWidth ?? 0; ph = im?.naturalHeight ?? 0 }
+      if (src >= o0 && o.back) { blurTo(1, { sigma: o.back.sigma }); c.globalAlpha = alpha * (1 - (o.back.dim ?? 0.45)); c.fillStyle = '#000'; c.fillRect(0, cfg.title_band ?? 300, W, cfg.video_h ?? H - (cfg.title_band ?? 300)); c.globalAlpha = alpha }
       if (src < o0 || !pic) continue
       const w = o.w_track ? lerp(o.w_track, src, 1) : o.w, h = w * ph / pw, [fi, fo] = o.fade ?? [0.15, 0]
       const [x, y] = o.track ? [lerp(o.track, src, 1), lerp(o.track, src, 2)] : o.anchor_br ? [o.anchor_br[0] - w, o.anchor_br[1] - h] : [o.x, o.y]

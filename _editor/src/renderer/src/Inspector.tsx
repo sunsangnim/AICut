@@ -6,9 +6,10 @@ import { type Look, limit, lookOf, wear, wears } from '../../core/effects'
 import { DEFAULT, FontSelect, lookEffects, saveEffect, useExtras } from './extras'
 import { player } from './player'
 import { CapInput } from './Preview'
+import { openCard } from './CardBox'
 import { frameCut } from './Camera'
 import { capTimes, commit, find, patch, placed, S, set, srcAt, useStore } from './store'
-import { round } from '../../core/timeline'
+import { closeGap, round, trimItem } from '../../core/timeline'
 
 export function Num({ label, v, on, step = 0.1, unit }: { label: string; v: number | undefined; on: (n: number) => void; step?: number; unit?: string }) {
   const [t, setT] = useState(''), show = v == null ? '' : String(round(v, 3)); useEffect(() => setT(show), [show])
@@ -60,8 +61,8 @@ export function Inspector() {
   }
   if (sel.kind === 'overlays') {
     const n = cfg.items.findIndex(i => (i.overlays ?? []).includes(x)), T = (t: number) => p[n].off + p[n].lead + t - p[n].a, [fi, fo] = x.fade ?? [0.15, 0]
-    return <div className="insp">{head(fileName(x.video ?? x.img))}
-      <div className="row"><Num label="시작" v={T(x.t[0])} on={v => { const t0 = srcAt(p, n, v), by = t0 - x.t[0]; up({ t: [t0, round(x.t[1] + by, 4)], ...(x.video ? { video_t0: round((x.video_t0 ?? 0) + by, 4) } : {}) }) }} /><Num label="끝" v={T(x.t[1])} on={v => up({ t: [x.t[0], srcAt(p, n, v)] })} />
+    return <div className="insp">{head(x.card ? '도네카드' : fileName(x.video ?? x.img))}
+      <div className="row">{x.card && <button className="primary" onClick={() => openCard(x._id)}><Icon name="card" size={14} />카드 고치기</button>}<Num label="시작" v={T(x.t[0])} on={v => { const t0 = srcAt(p, n, v), by = t0 - x.t[0]; up({ t: [t0, round(x.t[1] + by, 4)], ...(x.video ? { video_t0: round((x.video_t0 ?? 0) + by, 4) } : {}) }) }} /><Num label="끝" v={T(x.t[1])} on={v => up({ t: [x.t[0], srcAt(p, n, v)] })} />
         {x.w != null && <Num label="폭" step={10} v={x.w} on={w => up({ w })} />}{x.w != null && [0.8, 1.3, 1.5].map(k => <button key={k} onClick={() => up({ w: Math.round(x.w * k) })}>{k}배</button>)}</div>
       <div className="row">{x.x != null && !x.track && !x.anchor_br && <><Num label="가로" step={5} v={x.x} on={v => up({ x: v })} /><Num label="세로" step={5} v={x.y} on={v => up({ y: v })} /></>}
         <Num label="페이드인" v={fi} on={v => up({ fade: [Math.max(v, 0), fo] })} /><Num label="페이드아웃" v={fo} on={v => up({ fade: [fi, Math.max(v, 0)] })} /><Num label="투명도" step={0.05} v={x.opacity ?? 1} on={v => up({ opacity: v >= 1 ? undefined : Math.max(v, 0) })} /></div></div>
@@ -75,13 +76,13 @@ export function Inspector() {
   if (sel.kind === '_stamps') return <Stamp x={x} head={head} />
   const n = cfg.items.indexOf(x), tog = (k: string, v: any) => up({ [k]: x[k] ? undefined : v })
   return <div className="insp">{head(`컷 ${n + 1} · ${fileName(x.src)}`)}
-    <div className="row"><Num label="소스 시작" v={x.in} on={v => v < x.out && v >= 0 && up({ in: v })} /><Num label="소스 끝" v={x.out} on={v => v > x.in && up({ out: v })} /><Num label="음량" step={1} v={x.gain_db ?? 0} unit="dB" on={v => up({ gain_db: v || undefined })} />
+    <div className="row"><Num label="소스 시작" v={x.in} on={v => v < x.out && v >= 0 && commit(trimItem(S.cfg, n, v, x.out).cfg)} /><Num label="소스 끝" v={x.out} on={v => v > x.in && commit(trimItem(S.cfg, n, x.in, v).cfg)} />{x.gap > 0 && <><Num label="앞 빈 곳" v={x.gap} unit="초" on={v => v > 0 ? up({ gap: v }) : commit(closeGap(S.cfg, n))} /><button onClick={() => commit(closeGap(S.cfg, n))}>앞으로 붙이기</button></>}<Num label="음량" step={1} v={x.gain_db ?? 0} unit="dB" on={v => up({ gain_db: v || undefined })} />
       <select value={x.layout ?? 'fill'} title="화면 채우는 방식" onChange={e => up({ layout: e.target.value })}><option value="fill">세로로 잘라 채움</option><option value="fit">전체 + 흐린 배경</option><option value="full">띠 아래 가득</option><option value="cover">화면 전체 가득</option></select>
       <button className={x.cam || x.views ? 'on' : ''} title="원본 전체를 보면서 보일 곳을 고르고, 장면 캡처도 넣어요" onClick={() => frameCut(x._id)}><Icon name="portrait" size={14} />구도 잡기</button>
       {(x.layout ?? 'fill') === 'fill' && !x.views && <label className="num">가로 위치<input type="range" min={0} max={1} step={0.005} value={x.focus_x ?? 0.5} onChange={e => up({ focus_x: +e.target.value, track: false })} /></label>}</div>
     <div className="row"><button className={x.blur_in ? 'on' : ''} disabled={(x.layout ?? 'fill') !== 'fill'} onClick={() => x.blur_in ? up({ blur_in: undefined, lead: undefined }) : up({ blur_in: { hold: 0, ease: 0.7, sigma: 22, all: true, bottom: true }, lead: x.lead ?? 1 })}>흐린 시작</button>
       <button className={x.fade_out ? 'on' : ''} onClick={() => up(x.fade_out ? { fade_out: undefined, afade_out: undefined } : { fade_out: 1, afade_out: 1 })}>끝 검은 페이드</button><button className={x.fade_in ? 'on' : ''} onClick={() => tog('fade_in', 0.2)}>시작 페이드</button>
-      {n > 0 && <button className={x.xfade ? 'on' : ''} onClick={() => tog('xfade', 0.5)}>앞 컷과 겹쳐 전환</button>}</div></div>
+      {n > 0 && <button className={x.xfade ? 'on' : ''} onClick={() => up({ xfade: x.xfade ? undefined : 0.5, gap: undefined })}>앞 컷과 겹쳐 전환</button>}</div></div>
 }
 function Stamp({ x, head }: { x: any; head: (n: string) => React.ReactNode }) {
   const cfg = useStore(s => s.cfg), p = placed(), T = p[x.item] ? p[x.item].off + p[x.item].lead + x.t - p[x.item].a : 0, n = cfg._stamps.indexOf(x) + 1

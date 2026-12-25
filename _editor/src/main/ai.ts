@@ -26,6 +26,7 @@ ${rules()}- 자막 하나의 글꼴은 그 자막에 "font", 작업 전체는 �
 - 사용자가 저장한 자막 효과는 "${join(SOURCES, '효과')}" 의 *.effect.json 이다. 쓰라고 하면 look 안의 값을 그 자막에 그대로 넣는다. 배경이 투명한 효과 영상(.mov)은 vfx 에 넣는다.
 - 짤·움짤·효과음·영상 소스는 "${SOURCES}" 에 있다. 쓸 파일은 작업 폴더 "${base}" 의 "사용소스" 아래로 복사하고 상대 경로로 적는다. 사용자가 첨부한 파일도 똑같이 한다.
 - 움짤(gif)은 바로 못 얹는다. ffmpeg 로 필요한 길이만큼 반복한 60fps 영상으로 바꾼 뒤 overlays 의 video 로 넣는다.
+- 도네카드(후원 알림 카드)는 직접 그리지 않는다. 그 컷의 overlays 에 {"card": {"name": "닉네임", "amount": "1,000", "text": "메시지"}, "meme": "짤 파일 경로", "t": [소스 시작, 끝]} 만 넣으면 프로그램이 그림, 자리, 뒤 화면 흐림, 짤을 채운다. meme 에는 사용자가 준 경로를 그대로 적는다 (gif 도, 작업 폴더 밖 파일도 된다). 프로그램이 알아서 복사하니 cp 나 ls 로 옮기거나 확인하지 않는다. 짤 말이 없으면 meme 을 뺀다. 닉네임은 저절로 모자이크된다 (익명은 빼고). 보이게 하려면 card 에 "mosaic": false. 이미 있는 카드는 card 안의 값만 고친다. 닉네임·금액·메시지는 영상 화면이나 사용자 말에서 확인하고 지어내지 않는다. 안 보이면 묻는다.
 - 전체 렌더는 하지 않는다 (사용자가 버튼으로 한다). "${join(ROOT, '_secrets')}" 폴더는 읽지 않는다.
 - 권한이 막히면 돌아가지 말고, 무엇이 막혔는지 말한다.`
 
@@ -49,7 +50,11 @@ export function stopAi() { if (running) { running.stopped = true; killTree(runni
 
 /** 제미나이는 윈도우에서 명령 허용 규칙을 정규식으로만 맞춘다. 뒤에 다른 명령을 이어 붙이지 못하게 ; & | 등은 막는다. */
 const SAFE = ['ffmpeg', 'ffprobe', 'cp', 'Copy-Item', 'ls', 'dir', 'Get-ChildItem', 'mkdir'].map(c => `command(regex:${c}( [^;&|<>\`$(){}\\r\\n]*)?)`)
-const EXTRA: Partial<Record<AiId, string>> = { gemini: '- 명령은 한 번에 하나씩 실행한다. ; && | 로 묶지 않는다. 답에 파일 링크를 만들지 않는다.', grok: '- 명령은 한 번에 하나씩 실행한다.' }
+const EXTRA: Partial<Record<AiId, string>> = {
+  claude: `- 파일은 Read, Grep, Glob 으로 읽고 찾는다 (작업 폴더 밖의 규칙 파일과 도구 설명도 된다). cat, sed, grep, head, find 명령은 막혀 있다.
+- 명령은 ffmpeg, ffprobe, ls, cp, mkdir 만 쓸 수 있다. 한 번에 명령 하나만, 실제 경로와 숫자를 그대로 적어 실행한다. cd, 변수($), 반복문, ; && | 묶기, > 저장은 검사에 걸려 막힌다. 지금 위치가 이미 작업 폴더다. 여러 장면이 필요하면 ffmpeg 를 장면마다 따로 부른다. 뽑은 장면은 작업 폴더의 ".edit" 아래에 두고 Read 로 본다.
+- 파이썬은 쓸 수 없다. 권한을 넓히려고 사용자에게 설정 파일을 고치라고 하지 않는다. 못 하는 일은 무엇이 필요한지만 짧게 말한다.`,
+  gemini: '- 명령은 한 번에 하나씩 실행한다. ; && | 로 묶지 않는다. 답에 파일 링크를 만들지 않는다.', grok: '- 명령은 한 번에 하나씩 실행한다.' }
 const IMG = /\.(png|jpe?g|webp|gif)$/i
 
 export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
@@ -72,7 +77,7 @@ export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
   let args: string[], input = prompt, ask = ''
   if (t.who === 'claude') {
     args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', ...model,
-      '--settings', JSON.stringify({ enabledPlugins: {}, permissions: { deny: [`Read(${secrets.replace(/^([A-Z]):/i, (_, d) => `//${d.toLowerCase()}`)}/**)`] } }), '--append-system-prompt', guide,
+      '--settings', JSON.stringify({ enabledPlugins: {}, permissions: { deny: [`Read(${secrets.replace(/^([A-Z]):/i, (_, d) => `//${d.toLowerCase()}`)}/**)`] } }), '--append-system-prompt', `${guide}\n${EXTRA.claude}`,
       ...add, '--allowedTools', 'Read', 'Glob', 'Grep', 'Edit', 'Write', 'Bash(ffmpeg *)', 'Bash(ffprobe *)', 'Bash(cp *)', 'Bash(ls *)', 'Bash(mkdir *)',
       ...(t.session ? ['--resume', t.session] : [])]
   } else if (t.who === 'codex') {

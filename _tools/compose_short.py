@@ -38,6 +38,7 @@ compose.json (경로는 json 파일이 있는 폴더 기준):
        "snap": 0.4,                   # 목소리가 안 걸리게 컷 경계를 옮길 수 있는 최대 초 (없으면 그대로)
        "tail": 2.5,                   # 클립 끝(fade_out 뒤)에 검은 화면 2.5초를 더 붙임 (무음). 그 위 자막은 소스 시각 b 이후(b+0.3 등)로 줌. fade_text_out 은 클립 영상 끝 기준
        "lead": 0.4,                   # 클립 앞에 첫 화면을 0.4초 멈춰 두고 소리는 무음 (말이 늦게 시작. 자막·효과음은 소스 시각 a-lead 부터 둘 수 있다)
+       "gap": 1.5,                    # 앞 클립과의 사이(첫 클립이면 맨 앞)를 1.5초 비워 둔다: 검은 화면 + 무음. xfade 가 있으면 무시
        "voice": true,                 # 경계는 그대로 두고, 이 클립의 목소리 트랙을 자막 강제 정렬에 쓴다
        "fade_in": 0.15, "fade_out": 0.15,      # 화면 전환용 어두워지기 (영상만, 길이는 안 늘어난다)
        "fade_out_color": "F5F0E4",             # (선택) 검정 말고 이 색(RRGGBB)으로 사라진다. fade_in_color 도 같음 — 다음 클립 배경색에 맞출 때
@@ -46,6 +47,7 @@ compose.json (경로는 json 파일이 있는 폴더 기준):
                      "x": 140, "y": 580, "w": 800}]},          # 짤 (t 는 소스 시각, x·y·w 는 1080×1920 화면 px)
                      # 움직이는 대상(얼굴)을 따라가게: "track": [[소스 시각, x, y], ...] (x·y 는 짤 왼쪽 위, 점 사이는 직선으로 이음)
                      # 짤 대신 투명 영상: {"video": "source/캐릭터_투명.mov", "video_t0": 0, "t": [...], "fade": [0, 0], "x", "y", "w"}
+                     # 떠 있는 동안 뒤 화면(영상 칸)을 흐리고 어둡게: "back": {"sigma": 22, "dim": 0.45} (dim = 남길 밝기. 이 항목보다 앞에 적은 것까지 흐려진다)
                      #   (게임 화면 위에 방송 속 캐릭터만 얹을 때 — video_t0 = 그 영상 0초의 소스 시각)
       {"kind": "insert", "src": "사용소스/영상/전환.mp4", "in": 0, "out": 0.6, "gain_db": -5}   # 전환 영상 끼워넣기
     ]
@@ -124,9 +126,10 @@ def resolve(cfg, base):
         tail = float(it.get("tail", 0))   # 클립 끝(페이드아웃 뒤)에 검은 화면을 tail초 더 붙인다 — 소리는 무음, 그 위에 자막(소스 시각 b 이후)을 둘 수 있다
         lead = float(it.get("lead", 0))   # 클립 앞에 첫 화면을 lead초 멈춰 두고 소리는 무음 — 말이 그만큼 늦게 시작한다 (목소리는 안 자름)
         xf = float(it.get("xfade", 0)) if n else 0.0   # xfade: 앞 클립 끝과 이만큼(초) 겹쳐 서서히 바뀜(디졸브, 소리도 크로스페이드) — 전체 길이는 그만큼 줄어든다
-        total -= xf
+        gap = 0.0 if xf else float(round(float(it.get("gap", 0)) * sfps) / sfps)   # gap: 이 클립 앞을 비워 둔다 (off 는 빈 곳이 끝나고 클립이 시작하는 시각)
+        total += gap - xf
         items.append({**it, "n": n, "path": src, "sw": sw, "sh": sh, "a": a, "b": b, "d": d,
-                      "lead": lead, "tail": tail, "dd": d + lead + tail, "off": total, "vocals": vocals, "note": note})
+                      "lead": lead, "tail": tail, "gap": gap, "dd": d + lead + tail, "off": total, "vocals": vocals, "note": note})
         total += d + lead + tail
     return items, total, fps
 
@@ -684,11 +687,11 @@ def timed_captions(cfg, items, total):
     speech = sorted((c for c in caps if c.get("align")), key=lambda c: c["s"])
     delay = cfg.get("caption_delay", 0.0)   # 말소리 자막(align)을 정렬된 시각보다 이만큼(초) 늦게 띄운다 (효과 자막은 그대로)
     if speech:
-        voice = np.concatenate([np.concatenate([np.zeros(int(round(it["lead"] * A.SR)), np.float32),
+        voice = np.concatenate([np.concatenate([np.zeros(int(round((it["gap"] + it["lead"]) * A.SR)), np.float32),
                                                 A.load_audio(it["vocals"], it["a"], it["b"]),
                                                 np.zeros(int(round(it["tail"] * A.SR)), np.float32)])
                                 if it["vocals"] is not None
-                                else np.zeros(int(round(it["dd"] * A.SR)), np.float32) for it in items])
+                                else np.zeros(int(round((it["gap"] + it["dd"]) * A.SR)), np.float32) for it in items])
         # align_text: 정렬에만 쓰는 문구 — 화면에 보일 "ㅋㅋㅋ"·"ㅎ" 같은 소리 없는 글자는 정렬을 흐트러뜨리니 빼고 적는다
         timed = A.align_captions([(c["s"], c["e"], c.get("align_text", c["text"])) for c in speech], voice)
         # 끝 지연: 기본은 시작과 같은 caption_delay. caption_end_delay 를 따로 주면 끝만 그만큼 민다
@@ -938,6 +941,14 @@ def render(cfg, base, stem, part=None, progress=None):
             graph.append(f"[{cur}][{top}]overlay={round(cam['x'])}:{round(cam['y'])}[pc{i}]")
             cur = f"pc{i}"
         for k, ov in enumerate(it.get("overlays", [])):
+            bk = ov.get("back")
+            if bk:
+                en, dim = f"enable='between(t,{ov['t'][0] - a:.3f},{ov['t'][1] - a:.3f})'", bk.get("dim", 0.45)
+                graph.append(f"[{cur}]split[ga{i}_{k}][gb{i}_{k}]")
+                graph.append(f"[gb{i}_{k}]crop={W}:{vh}:0:{band},gblur=sigma={bk.get('sigma', 22)}:{en},"
+                             f"lutyuv=y='16+(val-16)*{dim}':u='128+(val-128)*{dim}':v='128+(val-128)*{dim}':{en}[gc{i}_{k}]")
+                graph.append(f"[ga{i}_{k}][gc{i}_{k}]overlay=0:{band}:{en}[gd{i}_{k}]")
+                cur = f"gd{i}_{k}"
             if ov.get("video"):   # 투명 영상(.mov) 오버레이 — "video_t0" = 그 영상 0초에 해당하는 소스 시각 (같은 방송에서 키잉한 캐릭터 레이어 등)
                 oi = add_input("-ss", f"{max(a - ov.get('video_t0', 0), 0):.4f}", "-t", f"{d:.4f}",
                                "-i", str((base / ov["video"]).resolve()))
@@ -1006,17 +1017,19 @@ def render(cfg, base, stem, part=None, progress=None):
             vf.append(f"tpad=stop_duration={it['tail']:.3f}:stop_mode=add:color=black")
         if lead:   # 클립 시작 전에 첫 화면을 lead초 붙잡아 둔다 (흐림·페이드·짤 시각은 클립 기준 그대로 lead만큼 뒤로 밀린다)
             vf.append(f"tpad=start_duration={lead:.3f}:start_mode=clone")
+        if it["gap"]:
+            vf.append(f"tpad=start_duration={it['gap']:.4f}:start_mode=add:color=black")
         graph.append(f"[{cur}]{','.join(vf)}[v{i}]")
         fo_a = it.get("afade_out", 0.03)
-        lead_ms = round(lead * 1000)
+        lead_ms = round((it["gap"] + lead) * 1000)
         sound = f"[{vi}:a]" if has_audio(it["path"]) else f"anullsrc=r=48000:cl=stereo,atrim=duration={d:.4f},"   # 소리 없는 영상은 무음으로 채운다
         graph.append(f"{sound}asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
                      f"volume={it.get('gain_db', 0)}dB,afade=t=in:d={it.get('afade_in', 0.03)},afade=t=out:st={max(d - fo_a, 0):.4f}:d={fo_a}"
-                     + (f",adelay={lead_ms}|{lead_ms}" if lead else "") + (f",apad=pad_dur={it['tail']:.3f}" if it["tail"] else "") + f"[a{i}]")
+                     + (f",adelay={lead_ms}|{lead_ms}" if lead_ms else "") + (f",apad=pad_dur={it['tail']:.3f}" if it["tail"] else "") + f"[a{i}]")
     n = len(items)
     fonts = A.fonts_arg(base)
     if any(it.get("xfade") for it in items[1:]):   # 겹침 전환이 있으면 하나씩 이어 붙인다 (xfade 는 디졸브, 나머지는 concat)
-        cv, ca, acc = "v0", "a0", items[0]["dd"]
+        cv, ca, acc = "v0", "a0", items[0]["gap"] + items[0]["dd"]
         for i in range(1, n):
             xf = float(items[i].get("xfade", 0))
             nv, na = ("vc", "ac") if i == n - 1 else (f"vj{i}", f"aj{i}")
@@ -1028,7 +1041,7 @@ def render(cfg, base, stem, part=None, progress=None):
                 graph.append(f"[{ca}][a{i}]acrossfade=d={xf:.3f}[{na}]")
             else:
                 graph.append(f"[{cv}][{ca}][v{i}][a{i}]concat=n=2:v=1:a=1[{nv}][{na}]")
-            cv, ca, acc = nv, na, acc + items[i]["dd"] - xf
+            cv, ca, acc = nv, na, acc + items[i]["gap"] + items[i]["dd"] - xf
     else:
         graph.append("".join(f"[v{i}][a{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=1[vc][ac]")
     vfx_list = cfg.get("vfx", [])   # 투명 배경 효과 영상(.mov, key_effect.py 로 만든 것)을 자막까지 다 얹은 화면 위에 얹는다 (소리도 같이 섞임)

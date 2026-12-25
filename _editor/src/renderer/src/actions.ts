@@ -1,4 +1,5 @@
 import { cellOf } from '../../core/camera'
+import { dropKin, inSlot } from '../../core/card'
 import { removeItem, round, splitAt } from '../../core/timeline'
 import { api, fileName, isAudio, isImage, isVideo, join } from './api'
 import { addAny, findFont, isEffect } from './extras'
@@ -39,6 +40,17 @@ export async function addClip(src: string, range?: [number, number], wide?: bool
     const cell = cellOf(S.cfg), thin = width() < height() && m.w && m.w / m.h < cell.W / cell.vh - 0.005 // 칸보다 좁은 세로 영상은 눌리지 않게 폭에 맞춘다
     commit(add(S.cfg, 'items', { kind: 'clip', src: rel, in: 0, out: round(dur), layout: width() > height() ? 'full' : 'fill', track: false, focus_x: 0.5, ...(thin ? { views: { base: [m.w / 2, m.h / 2, m.w] } } : {}) }))
   } catch (e) { fail(e) }
+}
+/** 도네카드의 짤 칸에 넣을 overlay (_id 없이). t = 소스 시각 [시작, 끝] */
+export async function layIn(src: string, item: any, t: number[], slot: number[]) {
+  const p = S.project!, gif = /\.gif$/i.test(src), m = await api.ask('probe', { src }), o: any = { t, fade: [0, 0], ...inSlot(slot, m.w, m.h) }
+  if (!m.w) throw new Error(`짤로 쓸 수 없는 파일이에요: ${fileName(src)}`)
+  if (isImage(src) && !gif) return { ...o, img: await api.bring(p.base, src, '사용소스/짤') }
+  const dur = Math.max(item.out - t[0], t[1] - t[0]) // 나중에 늘려도 계속 움직이게 컷 끝까지 반복해 둔다
+  if (gif) await api.bring(p.base, src, '사용소스/움짤')
+  const out = await api.fresh(p.base, 'source', fileName(src).replace(/\.[^.]+$/, '.mp4'))
+  const r = gif ? await runJob('gif', '움짤 준비하는 중', { src, dur: Math.min(dur, 60), out }) : null
+  return { ...o, video: gif ? await api.bring(p.base, r.out, 'source') : await api.bring(p.base, src, '사용소스/영상'), video_t0: t[0] }
 }
 /** 짤·움짤·영상을 T 시각 화면에 얹는다 */
 export async function addOverlay(src: string, T = player.T, pos?: [number, number]) {
@@ -110,7 +122,7 @@ export function remove(s: Sel | null) {
   if (s.kind === 'items') {
     const r = removeItem(S.cfg, S.cfg.items.findIndex(i => i._id === s.id)); commit(r.cfg)
     if (r.lost.length) toast(`이 컷에 있던 ${r.lost.length}개를 확인해 주세요: ${r.lost.slice(0, 4).join(', ')}. 되돌리기로 살릴 수 있어요`)
-  } else commit(without(S.cfg, s))
+  } else commit(dropKin(without(S.cfg, s), s.id))
   set({ sel: null })
 }
 export const split = () => { const c = splitAt(S.cfg, player.T); if (c === S.cfg) toast('여기서는 나눌 수 없어요'); else commit(c) }

@@ -421,3 +421,20 @@ select.fonts { max-width:170px } .insp select.fonts { height:26px; padding:2px 4
 .cross.hx::before { border-left:2px solid #ff2d2d; margin-left:-1px; opacity:1 }
 .cross.hy::after { border-top:2px solid #ff2d2d; margin-top:-1px; opacity:1 }
 .settle .bar,.settle .wave,.settle .stamp { transition:left .18s ease-out }
+.gap { position:absolute; display:grid; place-items:center; overflow:hidden; border:1px dashed #55585e; border-radius:2px; background:repeating-linear-gradient(135deg,#0000 0 6px,#ffffff0c 6px 12px); box-sizing:border-box }
+.gap button { padding:2px 6px; font-size:11px; line-height:1.2 }
+
+/* 도네카드 */
+.modal>.cardbox { width:min(860px,94vw) }
+.cardbox .cols { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:20px; min-height:0 }
+.cardbox .form { display:flex; flex-direction:column; gap:11px; min-width:0 }
+.cardbox .form>label:not(.check),.cardbox .form>div { display:grid; gap:5px; color:var(--mu) }
+.cardbox .form input:not([type=checkbox]),.cardbox textarea { width:100%; box-sizing:border-box; padding:7px 9px; font:inherit; resize:none }
+.cardbox .form input[type=number] { width:80px }
+.cardbox .check { display:flex; gap:7px; align-items:center }
+.cardbox .row button:first-child { max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.cardview { position:relative; overflow:hidden; background:#000; height:min(520px,62vh); max-width:48vw }
+.cardview>* { position:absolute }
+.cardview canvas { left:0; width:100%; filter:blur(8px) brightness(.45) }
+.cardview.over { outline:2px solid var(--ac) }
+.slot { display:grid; place-items:center; border:1px dashed #aaa; color:#ccc; font-size:12px; box-sizing:border-box; text-align:center }

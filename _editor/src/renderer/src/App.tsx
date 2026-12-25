@@ -2,6 +2,7 @@ import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, clock, fileName, mediaUrl } from './api'
 import { addClip, dropFile, draft, lastWide, onAskRange, remove, render, split, stamp, unstamp } from './actions'
+import { CardBox, openCard } from './CardBox'
 import { Camera } from './Camera'
 import { Chat } from './Chat'
 import * as Img from './image'
@@ -92,14 +93,14 @@ export function App() {
     <aside data-panel="chat" className="right"><Chat /></aside>
     <Split on={setB} dir={0} />
     <footer data-panel="timeline" className={img ? 'img' : ''}>{img && <ImagePanel />}
-      <div className="tools"><span className="tab"><Icon name="timeline" />타임라인</span><button disabled={!project} onClick={draft} title="고른 컷, 또는 자막이 없는 컷 전부"><Icon name="caption" />자막 초안</button><button disabled={!project} onClick={() => stamp(lat)}><Icon name="marker" />스탬프 <kbd>K</kbd></button><button disabled={!project} onClick={split}><Icon name="split" />나누기 <kbd>S</kbd></button>
+      <div className="tools"><span className="tab"><Icon name="timeline" />타임라인</span><button disabled={!project} onClick={draft} title="고른 컷, 또는 자막이 없는 컷 전부"><Icon name="caption" />자막 초안</button><button disabled={!project} onClick={() => stamp(lat)}><Icon name="marker" />스탬프 <kbd>K</kbd></button><button disabled={!project} title="후원 알림을 카드로 만들어 재생 위치에 넣어요" onClick={() => openCard()}><Icon name="card" />도네카드</button><button disabled={!project} onClick={split}><Icon name="split" />나누기 <kbd>S</kbd></button>
         <button disabled={!un} onClick={undo} title="Ctrl+Z"><Icon name="back" />되돌리기</button><button disabled={!re} onClick={redo} title="Ctrl+Y"><Icon name="next" />다시</button><button className="danger" disabled={!sel} onClick={() => remove(sel)}><Icon name="trash" />지우기</button><span className="grow" />
         {range && range[1] - range[0] > 0.1 ? <button onClick={() => render(range)}>구간 렌더 {clock(range[0])}~{clock(range[1])}</button> : <button disabled={!project} title="시간 줄에서 Shift를 누르고 끌면 구간을 고를 수 있어요. 안 고르면 재생 위치 앞뒤 2초예요" onClick={() => render([Math.max(player.T - 2, 0), Math.min(player.T + 2, total())])}>구간 렌더</button>}
         <button className="primary" disabled={!project} onClick={() => render()}><Icon name="export" />렌더</button></div>
       <Inspector /><Timeline range={range} setRange={setRange} />
     </footer>
     <div className="toasts" aria-live="polite">{toasts.map(t => <div key={t.id} className={t.bad ? 'bad' : ''}><Icon name={t.bad ? "info" : "check"} /><span>{t.text}</span>{t.path && <button onClick={() => api.reveal(t.path)}>폴더에서 보기</button>}{t.bad && <button onClick={() => api.log()}>로그</button>}<button aria-label="알림 닫기" title="알림 닫기" onClick={() => set({ toasts: S.toasts.filter(x => x !== t) })}><Icon name="close" /></button></div>)}</div>
-    <Camera /><PackAsk />{first && <Setup />}{tab && !first && <Settings />}<UpdateAsk />{make && <NewWork done={() => setMake(false)} />}{pickR && <RangePick {...pickR} done={() => setPickR(null)} />}
+    <Camera /><CardBox /><PackAsk />{first && <Setup />}{tab && !first && <Settings />}<UpdateAsk />{make && <NewWork done={() => setMake(false)} />}{pickR && <RangePick {...pickR} done={() => setPickR(null)} />}
   </div>
 }
 function NewWork({ done }: { done: () => void }) {

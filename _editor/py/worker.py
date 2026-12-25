@@ -228,6 +228,11 @@ def cmd_fonts(q):
     return out
 
 
+def cmd_card(q):
+    import card
+    return card.make(q)
+
+
 def cmd_probe(q):
     f = frag(q["src"])
     if f:

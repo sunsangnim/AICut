@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { layout, outTime, removeItem, splitAt, srcTime, totalOf, trimItem } from '../src/core/timeline'
+import { closeGap, layout, outTime, removeItem, splitAt, srcTime, totalOf, trimItem } from '../src/core/timeline'
 import { ensureIds, merge3, stripIds } from '../src/core/merge'
 
 const cfg = () => ensureIds({
@@ -24,7 +24,7 @@ describe('시각', () => {
     expect(totalOf(pb)).toBeCloseTo(totalOf(pa)); expect(b.items[0].lead).toBe(1); expect(b.items[1].lead).toBeUndefined()
   })
   it('앞 컷을 줄이면 효과음이 같은 장면을 따라간다', () => {
-    const { cfg: c, lost } = trimItem(cfg(), 0, 0, 12)
+    const { cfg: g, lost } = trimItem(cfg(), 0, 0, 12), c = closeGap(g, 1); expect(g.sfx[0].at).toBe(16) // 빈 곳이 남아 있으면 제자리, 붙이면 같이 당겨진다
     expect(c.sfx[0].at).toBe(14); expect(c.sfx[1].at).toBe(3); expect(lost).toEqual([])
   })
   it('지운 컷에 있던 것을 알려 준다', () => {
@@ -57,4 +57,13 @@ describe('합치기', () => {
     expect(r.cfg.captions.find((c: any) => c.text === '셋!').item).toBe(0)
   })
   it('_id 를 빼면 원본 그대로', () => { const o = { items: [{ in: 0, views: { base: [1] } }], _메모: 'x' }; expect(stripIds(ensureIds(o))).toEqual(o) })
+})
+it('컷을 줄이면 빈 곳이 남아 다른 컷이 움직이지 않는다', () => {
+  const c0: any = { items: [{ in: 0, out: 10 }, { in: 10, out: 20 }, { in: 20, out: 25 }], sfx: [{ at: 12, src: 'a' }] }, off = (c: any) => layout(c).map(i => i.off)
+  const l = trimItem(c0, 1, 13, 20).cfg; expect(off(l)).toEqual([0, 13, 20]); expect(l.items[1].gap).toBe(3)
+  const r = trimItem(l, 1, 13, 18).cfg; expect(off(r)).toEqual([0, 13, 20]); expect(r.items[2].gap).toBe(2)
+  const back = trimItem(r, 1, 10, 20).cfg; expect(back.items.map((i: any) => i.gap)).toEqual([undefined, undefined, undefined]); expect(off(back)).toEqual([0, 10, 20])
+  expect(off(trimItem(c0, 0, 4, 10).cfg)).toEqual([4, 10, 20]); expect(off(trimItem(c0, 1, 8, 20).cfg)).toEqual([0, 10, 22])
+  const s = closeGap(trimItem(c0, 0, 4, 10).cfg, 0); expect(off(s)).toEqual([0, 6, 16]); expect(s.sfx[0].at).toBe(8)
+  const x = { ...c0, items: c0.items.map((i: any, n: number) => n === 1 ? { ...i, xfade: 0.5 } : i) }; expect(trimItem(x, 0, 0, 8).cfg.items[1].gap).toBeUndefined()
 })

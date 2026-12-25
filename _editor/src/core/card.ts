@@ -1,0 +1,24 @@
+// 도네카드: 카드 그림(overlay.card)과 그 위에 얹는 짤(overlay.card_of = 카드의 _id) 한 쌍
+import type { Cfg } from './timeline'
+export interface Card { name?: string; amount?: string; text?: string; mosaic?: boolean }
+export const BACK = { sigma: 22, dim: 0.45 } // 카드가 떠 있는 동안 뒤 화면을 흐리고 어둡게
+/** 짤을 칸 안에 비율대로 가득 */
+export function inSlot([x0, y0, x1, y1]: number[], w: number, h: number) {
+  const s = Math.min((x1 - x0) / (w || 1), (y1 - y0) / (h || 1)), W = Math.round(w * s)
+  return { x: Math.round((x0 + x1 - W) / 2), y: Math.round((y0 + y1 - h * s) / 2), w: W }
+}
+/** 익명은 가릴 이름이 없다 */
+export const hides = (name = '') => !!name.trim() && !/^익명/.test(name.trim())
+const eq = (a: any, b: any) => JSON.stringify(a) === JSON.stringify(b)
+/** AI가 새로 넣거나 고쳐서 그림을 다시 그려야 하는 카드: [컷 번호, overlay] */
+export function stale(before: Cfg, after: Cfg): [number, any][] {
+  const was = new Map(before.items.flatMap(i => (i.overlays ?? []).map((o: any) => [o._id, o])))
+  return after.items.flatMap((i, n) => (i.overlays ?? []).filter((o: any) => o.card && (!o.img || o.meme || !eq((was.get(o._id) as any)?.card, o.card))).map((o: any) => [n, o] as [number, any]))
+}
+/** 카드를 옮기거나 줄이면 짤도 같이. d0·d1 = 시작과 끝이 움직인 초, move = 통째로 옮기는 중 */
+export function moveKin(cfg: Cfg, id: string, d0: number, d1: number, move: boolean): Cfg {
+  const r = (v: number) => Number(v.toFixed(4))
+  return { ...cfg, items: cfg.items.map(i => (i.overlays ?? []).some((o: any) => o.card_of === id) ? { ...i, overlays: i.overlays.map((o: any) => o.card_of !== id ? o
+    : { ...o, t: [r(o.t[0] + d0), r(o.t[1] + d1)], ...(o.video && (move || d0) ? { video_t0: r((o.video_t0 ?? 0) + d0) } : {}) }) } : i) }
+}
+export const dropKin = (cfg: Cfg, id: string): Cfg => ({ ...cfg, items: cfg.items.map(i => (i.overlays ?? []).some((o: any) => o.card_of === id) ? { ...i, overlays: i.overlays.filter((o: any) => o.card_of !== id) } : i) })
