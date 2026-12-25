@@ -58,7 +58,7 @@ function Frame({ it, done }: { it: any; done: () => void }) {
       g.setTransform(k, 0, 0, k, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.save(); g.beginPath(); g.rect(0, cell.band, W, cell.vh); g.clip()
       g.drawImage(v, W / 2 - q[0] * z, cell.band + cell.vh / 2 - q[1] * z, v.videoWidth * z, v.videoHeight * z); g.restore()
       if (m) drawCam(g, v, m, k)
-      const subs = document.querySelector<HTMLCanvasElement>('.stage canvas.subs'); if (subs?.width) g.drawImage(subs, 0, 0, W, H) // 제목·자막 자리를 같이 본다
+      const subs = document.querySelector<HTMLCanvasElement>('.stage canvas.subs'); if (subs?.width) { g.drawImage(subs, 0, 0, W, H); player.paintWarp(g, W, H) } // 제목·자막 자리를 같이 본다
     }
     loop(); return () => cancelAnimationFrame(raf)
   }, [])

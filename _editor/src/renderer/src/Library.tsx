@@ -1,7 +1,8 @@
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, fileName, isAudio, isImage, isVideo, mediaUrl } from './api'
-import { addClip, dropFiles, dropped } from './actions'
+import { sampleOf } from '../../core/effects'
+import { addClip, dropFiles, dropped, wearSample } from './actions'
 import { addAny, pickEffects, pickFonts, useExtras } from './extras'
 import { fail, load, S, set, useStore, placed } from './store'
 import { addFiles, I } from './image'
@@ -23,6 +24,7 @@ export function Library() {
   const use = (e: Entry) => e.dir ? setDir(e.path) : isWork(e) ? load(api.open(e.path)) : insert([e.path])
   const insert = (l: string[]) => {
     if (I.on) return void addFiles(l)
+    const fx = l.filter(sampleOf); if (fx.length) { fx.forEach(f => wearSample(f)); l = l.filter(f => !fx.includes(f)); if (!l.length) return }
     const m = S.sel?.kind === '_stamps' && S.cfg._stamps.find((x: any) => x._id === S.sel!.id), p = placed()
     dropFiles(l, m ? p[m.item].off + p[m.item].lead + m.t - p[m.item].a : player.T)
   }
@@ -56,7 +58,7 @@ export function Library() {
       {matches.map(e => <div key={e.path} className={picked.includes(e.path) ? 'file on' : 'file'} aria-selected={picked.includes(e.path)} title={e.dir ? e.name : `${e.name}\n두 번 누르거나 끌어서 넣기\nCtrl, Shift 를 누르고 누르면 여러 개 고르기`} draggable={!e.dir}
         onDragStart={d => { const l = picked.includes(e.path) ? picked : [e.path]; if (l !== picked) setPicked(l); d.dataTransfer.setData('application/x-source', l.join('\n')); d.dataTransfer.effectAllowed = 'copy' }} onClick={ev => pick(ev, e)} onDoubleClick={ev => !e.dir && !ev.ctrlKey && !ev.shiftKey && use(e)}>
         {e.dir ? <span className="ic"><Icon name="folder" size={19} /></span> : isImage(e.path) ? <img loading="lazy" src={mediaUrl(e.path)} /> : isAudio(e.path) ? <button className="ic" aria-label={hear === e.path ? '멈추기' : '미리 듣기'} title={hear === e.path ? '멈추기' : '미리 듣기'} onClick={x => { if (!x.ctrlKey && !x.shiftKey) listen(e.path) }} onDoubleClick={x => x.stopPropagation()}><Icon name={hear === e.path ? 'stop' : 'play'} /></button> : isVideo(e.path) && !e.big ? <video preload="metadata" muted src={mediaUrl(e.path) + '#t=0.5'} onMouseEnter={x => x.currentTarget.play().catch(() => {})} onMouseLeave={x => x.currentTarget.pause()} /> : <span className="ic"><Icon name={isVideo(e.path) ? 'video' : 'doc'} /></span>}
-        <span className="nm">{e.name}{!e.dir && <small>{isVideo(e.path) ? '영상' : isAudio(e.path) ? '소리' : isImage(e.path) ? '이미지' : '작업'} · {e.name.split('.').pop()?.toUpperCase()}</small>}</span>{isVideo(e.path) && <button className="mini" title="맨 뒤에 컷으로 붙이기" onClick={x => { if (!x.ctrlKey && !x.shiftKey) addClip(e.path) }}>컷</button>}</div>)}
+        <span className="nm">{e.name}{!e.dir && <small>{isVideo(e.path) ? '영상' : isAudio(e.path) ? '소리' : isImage(e.path) ? '이미지' : '작업'} · {e.name.split('.').pop()?.toUpperCase()}</small>}</span>{isVideo(e.path) && !sampleOf(e.path) && <button className="mini" title="맨 뒤에 컷으로 붙이기" onClick={x => { if (!x.ctrlKey && !x.shiftKey) addClip(e.path) }}>컷</button>}{sampleOf(e.path) && <button className="mini" title="고른 자막에 이 효과를 입히고 바로 틀어 봐요" onClick={x => { if (!x.ctrlKey && !x.shiftKey) wearSample(e.path) }}>입히기</button>}</div>)}
     </div><audio ref={audio} onEnded={() => setHear('')} />
   </div>
 }

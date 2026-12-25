@@ -40,3 +40,11 @@ export function readEffect(v: any): Effect {
 
 /** AI 안내문에 넣을 글꼴 이름. 받은 글꼴의 이름에 지시문이 숨어 있을 수 있어서 평범한 이름만 짧게 남긴다. */
 export const plainNames = (l: string[]) => JSON.stringify(l.filter(n => /^[\p{L}\p{M}\p{N} ._()+-]{1,64}$/u.test(n) && n.trim().split(/\s+/).length <= 6))
+
+/** '자막 효과' 폴더의 예시 영상 → 그 효과. 이름으로 알아본다. look 이 없으면 한 번에 입힐 수 없는 효과 */
+const SAMPLES: [RegExp, string, Look | null][] = [[/뒤틀/, '뒤틀기', { warp: true }], [/흔들/, '흔들림', { shake: true }], [/꼬물/, '꼬물꼬물', { 꼬물꼬물: true }], [/웨이브|출렁/, '웨이브', { wave: true }], [/톡|커짐/, '톡 커짐', { pop: true }], [/테두리/, '파랑 테두리', { ring: true }], [/점프/, '글자 점프', null]]
+export function sampleOf(path: string): { name: string; look: Look | null } | null {
+  const [file = '', dir = ''] = path.normalize('NFC').split(/[\\/]/).reverse()
+  if (!/^자막 ?효과$/.test(dir) || !/\.(mp4|mov|webm|mkv|m4v|gif)$/i.test(file)) return null
+  const s = SAMPLES.find(([r]) => r.test(file)); return s ? { name: s[1], look: s[2] } : null
+}

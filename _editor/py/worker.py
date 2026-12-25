@@ -159,10 +159,12 @@ def build(cfg, base, compute=False):
         items, total, fps = C.resolve(cfg, base)
         caps = C.timed_captions(cfg, items, total)
         bubbles = C.bubble_layout(cfg, base, items)
-        text = C.build_ass(cfg, items, caps, total, bubbles) if items else ""
+        warp = any(c.get("warp") for c in caps)   # 뒤틀기 자막은 따로 그려서 화면에서 흔든다
+        text = C.build_ass(cfg, items, caps, total, bubbles, mode="main" if warp else "all") if items else ""
+        wtext = C.build_ass(cfg, items, caps, total, bubbles, mode="warp") if items and warp else ""
     finally:
         A.probe, A.load_audio, A.ensure_stems, A.align_captions = real_probe, real_audio, real_stems, real_align
-    return {"ass": text, "total": total, "fps": fps, "missing": missing, "pending": align.pending or bool(no_stems),
+    return {"ass": text, "warp": wtext, "total": total, "fps": fps, "missing": missing, "pending": align.pending or bool(no_stems),
             "caps": [[c["_i"], round(c["s"], 4), round(c["e"], 4), c.get("size") or cfg.get("caption_size", 84), c["text"]] for c in caps],
             "items": [{k: it[k] for k in ("n", "a", "b", "sw", "sh")}
                       | {"fps": float(probe(it["path"])[2])} for it in items],

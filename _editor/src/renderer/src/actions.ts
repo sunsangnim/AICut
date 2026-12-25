@@ -1,4 +1,5 @@
 import { cellOf } from '../../core/camera'
+import { sampleOf } from '../../core/effects'
 import { dropKin, inSlot } from '../../core/card'
 import { workName } from '../../core/naming'
 import { removeItem, round, splitAt } from '../../core/timeline'
@@ -7,7 +8,7 @@ import { addAny, findFont, isEffect } from './extras'
 import { player } from './player'
 import { needPack } from './packs'
 import { C } from './prefs'
-import { add, at, commit, fail, find, height, itemOfOverlay, load, newId, placed, runJob, S, save, type Sel, set, toast, total, width, without } from './store'
+import { capTimes, patch, add, at, commit, fail, find, height, itemOfOverlay, load, newId, placed, runJob, S, save, type Sel, set, toast, total, width, without } from './store'
 
 export const LONG = 600 // 10분 넘으면 쓸 구간만 잘라 온다
 let askRange: (src: string, m: any, wide?: boolean) => void = () => {}
@@ -98,7 +99,31 @@ export function addCaption(T = player.T) {
   const s = at(T), i = placed()[s.item], id = newId()
   commit(add(S.cfg, 'captions', { _id: id, item: s.item, s: s.t, e: round(Math.min(s.t + 1.5, i.b + i.tail)), text: '새 자막' })); set({ sel: { kind: 'captions', id } })
 }
+/** 자막 효과 예시 영상을 자막에 입히고, 그 자막을 한 번 틀어 본다. T 를 주면 그 시각의 자막, 아니면 고른 자막(없으면 재생 위치의 자막) */
+export function wearSample(path: string, T?: number) {
+  const s = sampleOf(path)!, times = capTimes(), caps: any[] = S.cfg.captions ?? [], mine = S.sel?.kind === 'captions' ? caps.find(c => c._id === S.sel!.id) : null
+  if (!s.look) return toast(`${s.name}: 어느 글자가 언제 뛸지 정해야 해서 AI 채팅에 시켜 주세요. 예) "표현이" 글자가 3초에 점프하게 해줘`, true)
+  const under = (t: number) => { const l = caps.filter(c => { const v = times.get(c._id); return v && t >= v[0] && t < v[1] }); return l.includes(mine) ? mine : l[0] }
+  const c = T == null ? mine ?? under(player.T) : under(T)
+  if (!c) return toast(`효과(${s.name})를 입힐 자막을 먼저 눌러 주세요`, true)
+  const sel: Sel = { kind: 'captions', id: c._id }, next = patch(S.cfg, sel, s.look)
+  commit(s.look.warp && !next.warp ? { ...next, warp: { amount: 3.5, size: 36, fps: 5 } } : next); set({ sel })
+  toast(`효과를 입혔어요: ${s.name}`); tryOut(c._id)
+}
+/** 자막 하나만 틀어 보고 그 자막 가운데에서 멈춘다 */
+function tryOut(id: string) {
+  const v = capTimes().get(id); if (!v) return
+  const [a, b] = v; let ran = false
+  player.pause(); player.seek(a); player.play()
+  const off = player.onTime(t => {
+    ran ||= player.playing
+    if (!ran) return
+    if (!player.playing || t < a - 0.1 || t > b + 0.5) return void setTimeout(() => off())
+    if (t >= b - 0.05) setTimeout(() => { off(); if (player.playing) { player.pause(); player.seek((a + b) / 2) } })
+  })
+}
 export async function dropFile(path: string, T?: number, pos?: [number, number], asClip = false) {
+  if (sampleOf(path)) return wearSample(path, T)
   if (/\.compose\.json$/i.test(path)) return load(api.open(path))
   if (/\.(ttf|otf|effect\.json)$/i.test(path)) return void addAny([path])
   if (isAudio(path)) return addSfx(path, T)

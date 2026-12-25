@@ -5,7 +5,7 @@ import { api, onJobEvent } from './api'
 
 export type Kind = 'items' | 'captions' | 'overlays' | 'sfx' | 'vfx' | 'comments' | '_stamps'
 export interface Sel { kind: Kind; id: string }
-export interface Info { ass: string; caps: [number, number, number, number, string][]; missing: string[]; pending: boolean; items: any[]; bubbles: any[] }
+export interface Info { ass: string; warp?: string; caps: [number, number, number, number, string][]; missing: string[]; pending: boolean; items: any[]; bubbles: any[] }
 export interface Job { id: string; label: string; stage: string; progress?: number }
 interface State {
   project: { spec: string; base: string; stem: string } | null

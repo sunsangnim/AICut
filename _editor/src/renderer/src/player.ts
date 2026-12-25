@@ -1,6 +1,7 @@
 // 미리보기: 영상·짤은 캔버스에 겹쳐 그리고, 자막은 완성본과 같은 libass 로 그린다. 계산은 compose_short.py 의 render() 를 따른다.
 import JASSUB from 'jassub'
 import { type Cam, camH } from '../../core/camera'
+import { WarpLayer } from './warp'
 import { joined, overlaysOn, outTime, type Placed, totalOf } from '../../core/timeline'
 import { api, isAudio, isVideo, join, mediaUrl } from './api'
 import { extras } from './extras'
@@ -28,6 +29,7 @@ export function drawCam(c: CanvasRenderingContext2D, el: HTMLVideoElement, m: Ca
 interface Vid { el: HTMLVideoElement; path: string; gain?: GainNode; used: number; bad: boolean; tried: boolean }
 
 export class Player {
+  private warps: WarpLayer
   T = 0; playing = false; rate = 1; stats = { frames: 0, ms: 0, late: 0 }
   private c: CanvasRenderingContext2D; private top: CanvasRenderingContext2D; private tmp = document.createElement('canvas')
   private ac = new AudioContext({ latencyHint: 'interactive' }); private master = this.ac.createGain()
@@ -38,11 +40,12 @@ export class Player {
 
   constructor(canvas: HTMLCanvasElement, top: HTMLCanvasElement, private host: HTMLElement) {
     this.c = canvas.getContext('2d', { alpha: false })!; this.top = top.getContext('2d')!
+    this.warps = new WarpLayer(host, a => this.fontsOf(a))
     this.master.connect(this.ac.destination); this.setVolume(this.volume, this.muted)
     const loop = () => { this.raf = requestAnimationFrame(loop); this.tick() }
     loop()
   }
-  destroy() { cancelAnimationFrame(this.raf); this.pause(); this.vids.forEach(v => { v.el.removeAttribute('src'); v.el.load() }); this.sub?.destroy(); this.ac.close() }
+  destroy() { cancelAnimationFrame(this.raf); this.pause(); this.vids.forEach(v => { v.el.removeAttribute('src'); v.el.load() }); this.sub?.destroy(); this.warps.destroy(); this.ac.close() }
   onTime(f: (t: number) => void) { this.listeners.add(f); f(this.T); return () => { this.listeners.delete(f) } }
   /** 듣는 소리만 바꾼다 (완성본에는 영향 없음). 0~1 */
   volume = clamp(+(localStorage.getItem('volume') ?? 1) || 0); muted = localStorage.getItem('muted') === '1'
@@ -89,6 +92,7 @@ export class Player {
       if (sub) { this.subBusy = true; await sub.renderer._resizeCanvas(W, H, 0, 0); await sub.renderer._draw(this.T, true); while (subs!.width !== W && performance.now() < end) await frame(); await frame() }
       const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d')!; g.drawImage(this.c.canvas, 0, 0)
       if (sub) g.drawImage(subs!, 0, 0, W, H)
+      this.paintWarp(g, W, H)
       g.drawImage(this.top.canvas, 0, 0)
       return await new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('장면을 저장하지 못했어요')), 'image/png'))
     } finally { this.full = false; this.dirty = true; this.sub?.resize(true).catch(() => {}); this.subBusy = false; this.subT = -1 }
@@ -300,9 +304,13 @@ export class Player {
   /** 자막에 나오는 글꼴 파일만 (많이 더해 둬도 느려지지 않게) */
   private fontsOf(ass: string) { const names = new Set([...ass.matchAll(/^Style: [^,]+,([^,]+),/gm)].map(m => m[1])); return extras().fonts.filter(f => /^(Cafe24Ssurround|BlackHanSans-Regular)$/.test(f.id) || f.names.some(n => names.has(n))).map(f => f.file) }
   /** 글꼴이 늘거나 줄면 자막 그리는 도구를 새로 만든다 */
-  newFonts() { if (this.subBusy) { setTimeout(() => this.newFonts(), 100); return } this.sub?.destroy(); this.sub = null; this.host.querySelector('canvas.subs')?.remove(); this.assNow = ''; this.subT = -1; this.dirty = true }
+  newFonts() { if (this.subBusy) { setTimeout(() => this.newFonts(), 100); return } this.sub?.destroy(); this.warps.destroy(); this.sub = null; this.host.querySelector('canvas.subs')?.remove(); this.assNow = ''; this.subT = -1; this.dirty = true }
+  private warpOf = () => typeof S.cfg.warp === 'object' && S.cfg.warp ? S.cfg.warp : {}
+  /** 뒤틀기 자막을 g 에 얹는다 (화면을 떠서 쓰는 곳) */
+  paintWarp(g: CanvasRenderingContext2D, W: number, H: number) { this.warps.paint(g, W, H, this.warpOf(), this.T, width()) }
   private async subtitles() {
-    const ass = S.info?.ass
+    const ass = S.info?.ass, caps = S.infoFor?.captions
+    if (extras().fonts.length) this.warps.draw(S.info?.warp ?? '', this.T, !!S.info?.warp && S.info.caps.some(c => caps?.[c[0]]?.warp && this.T >= c[1] - 0.05 && this.T <= c[2] + 0.5), this.warpOf(), width())
     if (!ass || this.subBusy || !extras().fonts.length) return
     const r = this.host.getBoundingClientRect(), w = Math.round(r.width * devicePixelRatio), h = Math.round(r.height * devicePixelRatio)
     if (!w || (this.sub && ass === this.assNow && Math.abs(this.T - this.subT) < 1e-4 && this.subW === w)) return
