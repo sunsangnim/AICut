@@ -200,7 +200,7 @@ def frag(src):
 def font_info(path):
     """글꼴 파일 → 자막에 쓸 이름(name), 화면에 보일 이름(label). 이름이 없거나 글자표가 없으면 오류."""
     with _ttlib.TTFont.__wrapped__(str(path), lazy=True) as t:
-        names = [(k, lang, n) for k, lang, n in A.font_names(t) if n and "," not in n]
+        names = [(k, lang, n) for k, lang, n in A.font_names(t) if n and "," not in n and len(n) <= 64 and n.isprintable()]
         if not t.getBestCmap() or not {"glyf", "CFF ", "CFF2"} & set(t.keys()):
             raise ValueError("글자가 없는 글꼴")
     pick = lambda *want: next(n for kinds, langs in want for k, lang, n in names if k in kinds and (not langs or lang in langs))

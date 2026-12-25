@@ -37,3 +37,6 @@ export function readEffect(v: any): Effect {
   if (!name || !Object.keys(look).length) throw new Error('AICut 효과 파일이 아니에요')
   return { name, look }
 }
+
+/** AI 안내문에 넣을 글꼴 이름. 받은 글꼴의 이름에 지시문이 숨어 있을 수 있어서 평범한 이름만 짧게 남긴다. */
+export const plainNames = (l: string[]) => JSON.stringify(l.filter(n => /^[\p{L}\p{M}\p{N} ._()+-]{1,64}$/u.test(n) && n.trim().split(/\s+/).length <= 6))
