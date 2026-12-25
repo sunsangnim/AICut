@@ -7,15 +7,26 @@ import { C } from './prefs'
 import { add, at, commit, fail, find, height, itemOfOverlay, load, newId, placed, runJob, S, save, type Sel, set, toast, total, width, without } from './store'
 
 export const LONG = 600 // 10분 넘으면 쓸 구간만 잘라 온다
-let askRange: (src: string, m: any) => void = () => {}
+let askRange: (src: string, m: any, wide?: boolean) => void = () => {}
 export const onAskRange = (f: typeof askRange) => { askRange = f }
 
-export async function addClip(src: string, range?: [number, number]) {
-  const p = S.project; if (!p) return toast('먼저 작업을 열거나 새로 만들어 주세요', true)
+let making: Promise<unknown> | null = null
+/** 연 작업이 없으면 영상 이름으로 새 작업을 만든다. 비율은 놓은 칸, 세로 영상이면 쇼츠, 아니면 지난번에 쓴 비율 */
+async function begin(src: string, m: any, wide?: boolean) {
+  await making
+  if (S.project) return
+  const w = wide ?? (m.h > m.w ? false : localStorage.getItem('wide') === '1'), name = fileName(src).replace(/\.[^.]+$/, '').slice(0, 40).trim()
+  making = load(api.create(name || '새 작업', w, true)).finally(() => { making = null })
+  await making
+}
+export const lastWide = (wide: boolean) => localStorage.setItem('wide', wide ? '1' : '0')
+export async function addClip(src: string, range?: [number, number], wide?: boolean) {
   try {
     const m = await api.ask('probe', { src })
     if (!m.w) return toast('영상 파일이 아니에요', true)
-    if (!range && m.dur > LONG) return askRange(src, m)
+    if (!range && m.dur > LONG) return askRange(src, m, wide)
+    if (!S.project) await begin(src, m, wide)
+    const p = S.project; if (!p) return
     let rel: string, dur = m.dur
     if (range || m.astart - m.vstart > 0.05 || m.vcodec !== 'h264') {
       const [a, b] = range ?? [0, m.dur], n = fileName(src).replace(/\.[^.]+$/, '')
@@ -51,7 +62,7 @@ export async function addOverlay(src: string, T = player.T, pos?: [number, numbe
   } catch (e) { fail(e) }
 }
 export async function addSfx(src: string, T = player.T) {
-  const p = S.project; if (!p) return
+  const p = S.project; if (!p) return toast('먼저 영상을 넣어 주세요', true)
   try {
     const rel = await api.bring(p.base, src, '사용소스/효과음'), id = newId()
     if (S.project?.spec !== p.spec) return
@@ -80,6 +91,11 @@ export async function dropFile(path: string, T?: number, pos?: [number, number],
   if (isVideo(path) && (asClip || !S.cfg.items.length)) return addClip(path)
   if (isImage(path) || isVideo(path)) return addOverlay(path, T, pos)
   toast(`넣을 수 없는 파일이에요: ${fileName(path)}`, true)
+}
+/** 여러 개를 놓으면 차례로 넣는다. 아직 영상이 없으면 영상부터 컷으로 붙인다 */
+export async function dropFiles(list: string[], T?: number, pos?: [number, number], asClip = false) {
+  const blank = !S.cfg.items.length, l = blank ? [...list.filter(isVideo), ...list.filter(f => !isVideo(f))] : list
+  for (const f of l) await dropFile(f, T, pos, asClip || blank)
 }
 /** 탐색기나 소스 목록에서 끌어온 것 */
 export function dropped(e: React.DragEvent): string[] {

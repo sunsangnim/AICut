@@ -374,3 +374,9 @@ select.fonts { max-width:170px } .insp select.fonts { height:26px; padding:2px 4
 .lib { position:relative } .lib.over { outline:2px dashed var(--ac); outline-offset:-3px }
 .lib .row { position:relative } .lib .menu { top:34px; left:8px; right:8px; min-width:0; max-width:none } .lib .row .menu button { padding:8px 12px }
 .prefs .line.item { margin-top:6px } .prefs .line.item .what { font-size:14px }
+
+.begin { pointer-events:auto; gap:14px } .begin>div { display:flex; gap:12px }
+.begin button { flex-direction:column; justify-content:center; gap:6px; width:150px; height:140px; border:1px dashed #6a6a6d; background:#202021 }
+.begin button.over,.begin button:hover { border-color:var(--ac,#5cb0ff); background:#22364c }
+.begin small { color:#a9a9ad }
+@media (max-height:720px) { .begin button { height:84px; width:130px } .begin { gap:8px } }

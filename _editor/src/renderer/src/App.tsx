@@ -1,7 +1,7 @@
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
 import { api, clock, fileName, mediaUrl } from './api'
-import { addClip, dropFile, draft, onAskRange, remove, render, split, stamp, unstamp } from './actions'
+import { addClip, dropFile, draft, lastWide, onAskRange, remove, render, split, stamp, unstamp } from './actions'
 import { Chat } from './Chat'
 import * as Img from './image'
 import { ImagePanel } from './ImagePanel'
@@ -33,9 +33,9 @@ const keep = (k: string, d: number) => { const [v, s] = useState(() => +(localSt
 export function App() {
   const project = useStore(s => s.project), jobs = useStore(s => s.jobs), toasts = useStore(s => s.toasts), un = useStore(s => s.undo.length), re = useStore(s => s.redo.length), saving = useStore(s => s.saving), sel = useStore(s => s.sel)
   const [l, setL] = keep('w.l', 276), [r, setR] = keep('w.r', 360), [b, setB] = keep('w.b', 336), [lat, setLat] = keep('lat', 100), [range, setRange] = useState<[number, number] | null>(null)
-  const [menu, setMenu] = useState(false), [recent, setRecent] = useState<string[]>([]), [make, setMake] = useState(false), [pickR, setPickR] = useState<{ src: string; m: any } | null>(null)
+  const [menu, setMenu] = useState(false), [recent, setRecent] = useState<string[]>([]), [make, setMake] = useState(false), [pickR, setPickR] = useState<{ src: string; m: any; wide?: boolean } | null>(null)
   const latest = useRef(lat); latest.current = lat
-  useEffect(() => { onAskRange((src, m) => setPickR({ src, m })) }, [])
+  useEffect(() => { onAskRange((src, m, wide) => setPickR({ src, m, wide })) }, [])
   useEffect(() => { setRange(null); Img.follow() }, [project?.spec])
   const img = Img.useImage(s => s.on), tab = usePrefs(s => s.tab), first = usePrefs(s => s.ready && !s.setup)
   useEffect(() => { loadPrefs().then(async c => { const f = c.recent[0]; if (c.general.openLast && f && !S.project && await api.exists(f)) load(api.open(f)) }).catch(fail) }, [])
@@ -79,7 +79,7 @@ export function App() {
       {menu && <div className="menu"><button onClick={async () => { const [f] = await api.pick('project'); if (f) load(api.open(f)) }}>파일에서 고르기…</button>{recent.map(f => <button key={f} title={f} onClick={() => load(api.open(f))}>{fileName(f).replace('.compose.json', '')}<small>{f.split('\\').at(-3)}</small></button>)}</div>}
       <b title={project?.stem}>{project?.stem}</b>{project && <span className="saved">{!saving && <Icon name="check" size={14} />}{saving ? '저장 중' : '자동 저장됨'}</span>}<span className="grow" />
       <div className="jobs" aria-live="polite">{jobs.map(j => <span key={j.id} className="job">{j.label}{j.stage && ` · ${j.stage}`}{j.progress != null && <><progress value={j.progress} /> {Math.round(j.progress * 100)}%</>}<button onClick={() => api.cancel(j.id)}>취소</button></span>)}</div>
-      <button disabled={!project} onClick={async () => { const [f] = await api.pick('file'); if (f) addClip(f) }}><Icon name="video" />영상 불러오기</button><UpdateButton /><button aria-label="설정" title="설정 (Ctrl+,)" onClick={() => openSettings('general')}><Icon name="gear" /></button>
+      <button onClick={async () => { const [f] = await api.pick('file'); if (f) addClip(f) }}><Icon name="video" />영상 불러오기</button><UpdateButton /><button aria-label="설정" title="설정 (Ctrl+,)" onClick={() => openSettings('general')}><Icon name="gear" /></button>
     </header>
     <aside data-panel="sources"><Library key={String(first)} /></aside><Split on={setL} dir={1} />
     <main data-panel="monitor" className={img ? 'img' : ''}>
@@ -99,12 +99,12 @@ export function App() {
   </div>
 }
 function NewWork({ done }: { done: () => void }) {
-  const [n, setN] = useState(''), [wide, setWide] = useState(false), go = async () => { if (!n.trim()) return; await load(api.create(n, wide)); done() }
+  const [n, setN] = useState(''), [wide, setWide] = useState(false), go = async () => { if (!n.trim()) return; lastWide(wide); await load(api.create(n, wide)); done() }
   return <div className="modal"><div className="create" role="dialog" aria-label="새 작업"><h3>새 작업</h3><label htmlFor="work">작업 이름</label><input id="work" autoFocus value={n} placeholder="예) 여름 여행" onChange={e => setN(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) go(); if (e.key === 'Escape') done() }} />
     <span>화면 비율</span><div className="row"><button className={wide ? '' : 'on'} onClick={() => setWide(false)}><Icon name="portrait" size={23} />쇼츠 · 9:16</button><button className={wide ? 'on' : ''} onClick={() => setWide(true)}><Icon name="wide" size={23} />롱폼 · 16:9</button></div><div className="row"><span className="grow" /><button onClick={done}>닫기</button><button className="primary" disabled={!n.trim()} onClick={go}>만들기</button></div></div></div>
 }
 /** 긴 다시보기에서 쓸 구간 고르기 (원본 자리에서 바로 튼다) */
-function RangePick({ src, m, done }: { src: string; m: any; done: () => void }) {
+function RangePick({ src, m, wide, done }: { src: string; m: any; wide?: boolean; done: () => void }) {
   const dur = m.dur
   const v = useRef<HTMLVideoElement>(null), [a, setA] = useState<number | null>(null), [b, setB] = useState<number | null>(null), [go, setGo] = useState('')
   const parse = (s: string) => { const p = s.trim().split(':').map(Number); return p.some(Number.isNaN) ? null : p.reduce((x, y) => x * 60 + y, 0) }, ok = a != null && b != null && b - a > 0.3 && b - a <= 600
@@ -113,6 +113,6 @@ function RangePick({ src, m, done }: { src: string; m: any; done: () => void }) 
   return <div className="modal"><div className="wide" role="dialog" aria-label="쓸 구간 고르기"><h3>쓸 구간 고르기 <span className="mute">{fileName(src)} · {clock(dur)}</span></h3><video ref={v} controls />
     <div className="row">{[-60, -10, -1, 1, 10, 60].map(d => <button key={d} onClick={() => jump(d)}>{d > 0 ? '+' : ''}{d}초</button>)}<input aria-label="시각으로 이동" placeholder="1:23:45로 이동" value={go} onChange={e => setGo(e.target.value)} onKeyDown={e => { const t = parse(go); if (e.key === 'Enter' && t != null) v.current!.currentTime = t }} /></div>
     <div className="row"><button className="on" onClick={() => setA(v.current!.currentTime)}>여기부터 {a != null && clock(a)}</button><button className="on" onClick={() => setB(v.current!.currentTime)}>여기까지 {b != null && clock(b)}</button>
-      <span className="mute">{a != null && b != null ? (b - a > 600 ? '10분 이내로 골라 주세요' : b - a > 0.3 ? `${(b - a).toFixed(1)}초` : b > a ? '0.3초보다 길게 골라 주세요' : '끝을 시작 뒤로 옮겨 주세요') : '10분까지 가져올 수 있어요'}</span><span className="grow" /><button onClick={done}>닫기</button><button className="primary" disabled={!ok} onClick={() => { addClip(src, [a!, b!]); done() }}>이 구간 가져오기</button></div></div></div>
+      <span className="mute">{a != null && b != null ? (b - a > 600 ? '10분 이내로 골라 주세요' : b - a > 0.3 ? `${(b - a).toFixed(1)}초` : b > a ? '0.3초보다 길게 골라 주세요' : '끝을 시작 뒤로 옮겨 주세요') : '10분까지 가져올 수 있어요'}</span><span className="grow" /><button onClick={done}>닫기</button><button className="primary" disabled={!ok} onClick={() => { addClip(src, [a!, b!], wide); done() }}>이 구간 가져오기</button></div></div></div>
 }
 export { dropFile }

@@ -24,11 +24,14 @@ export async function openProject(spec: string) {
   if (!Array.isArray(cfg.items)) throw new Error('편집 파일(compose.json)이 아니에요')
   return { spec, base: dirname(spec), stem: stemOf(spec), cfg }
 }
-export async function createProject(name: string, wide: boolean) {
-  const n = safe(name)
+/** free: 같은 이름이 있으면 뒤에 번호를 붙인다 */
+export async function createProject(name: string, wide: boolean, free = false) {
+  let n = safe(name)
   if (!n) throw new Error('이름을 적어 주세요')
   const d = new Date(), day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
-  const base = join(WORKS, `${day} ${n} ${wide ? '롱폼' : '쇼츠'}`, n)
+  const at = () => join(WORKS, `${day} ${n} ${wide ? '롱폼' : '쇼츠'}`, n), first = n
+  if (free) for (let k = 2; existsSync(at()); k++) n = `${first} ${k}`
+  const base = at()
   if (existsSync(base)) throw new Error('같은 이름의 작업이 이미 있어요')
   for (const x of ['source', '사용소스', 'render']) await mkdir(join(base, x), { recursive: true })
   const { edit } = await getSettings(), look = { caption_size: edit.captionSize, caption_outline: edit.captionOutline, caption_fade_out: edit.captionFade, ...(edit.font ? { fonts: { title: edit.font, caption: edit.font } } : {}) }

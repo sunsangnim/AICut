@@ -23,7 +23,7 @@ const cacheDir = () => join(app.getPath('userData'), 'proxy')
 
 const api: Record<string, (...a: any[]) => any> = {
   open: async (spec: string) => { const r = await P.openProject(spec); mark(spec); await P.setSettings(s => ({ recent: [spec, ...s.recent.filter(x => x !== spec)].slice(0, 12) })); return r },
-  create: async (name: string, wide: boolean) => { const r = await P.createProject(name, wide); return api.open(r.spec) },
+  create: async (name: string, wide: boolean, free = false) => { const r = await P.createProject(name, wide, free); return api.open(r.spec) },
   save: async (spec: string, cfg: any) => {
     if (existsSync(spec) && seen.get(spec) !== statSync(spec).mtimeMs) { const theirs = await P.readJson(spec); mark(spec); return { theirs } }
     await P.writeJson(spec, cfg); mark(spec); return {}

@@ -3,7 +3,7 @@ import { Icon } from './Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { round, trimItem } from '../../core/timeline'
 import { api, clock, fileName, join } from './api'
-import { addCaption, dropFile, dropped } from './actions'
+import { addCaption, dropFiles, dropped } from './actions'
 import { player } from './player'
 import { capTimes, drop, fail, hold, live, patch, placed, S, type Sel, set, srcAt, toast, useStore } from './store'
 
@@ -108,7 +108,7 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
     <div className="rows" ref={labels}><Position />{ROWS.map((r, i) => <div key={r[0]} style={{ top: Y[i], height: r[1] }}><Icon name={(['video','caption','image','music','sound'] as const)[i]} size={15} /><span>{r[0]}</span></div>)}</div>
     <div className="tracks" ref={wrap} onScroll={e => {
       if (labels.current) labels.current.style.transform = `translateY(-${e.currentTarget.scrollTop}px)`
-    }} onDragOver={e => e.preventDefault()} onDrop={e => { const y = e.clientY - wrap.current!.getBoundingClientRect().top, t = Math.min(X(e), Math.max(tot - 0.05, 0)); dropped(e).forEach(f => dropFile(f, t, undefined, y < Y[1])) }}>
+    }} onDragOver={e => e.preventDefault()} onDrop={e => { const y = e.clientY - wrap.current!.getBoundingClientRect().top, t = Math.min(X(e), Math.max(tot - 0.05, 0)); dropFiles(dropped(e), t, undefined, y < Y[1]) }}>
       <div className="inner" style={{ width: full, height: Y[5] }} onPointerDown={scrub} onDoubleClick={e => { const y = e.clientY - wrap.current!.getBoundingClientRect().top; if (e.target === e.currentTarget && y > Y[1] && y < Y[2]) addCaption(X(e)) }}>
         {Array.from({ length: Math.ceil(full / z / step) }, (_, i) => <span key={i} className="tick" style={{ left: i * step * z, width: Math.min(step * z, full - i * step * z), '--minor': `${step * z / 10}px` } as React.CSSProperties}>{step < 1 ? (i * step).toFixed(1) : clock(i * step).replace(/\.00$/, '')}</span>)}
         {ROWS.map((r, i) => <div key={i} className="lane" style={{ top: Y[i], height: r[1] }} />)}

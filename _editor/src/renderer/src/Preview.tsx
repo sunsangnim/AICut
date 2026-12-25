@@ -1,7 +1,7 @@
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
-import { clock } from './api'
-import { dropFile, dropped } from './actions'
+import { api, clock, isVideo } from './api'
+import { addClip, dropFiles, dropped, lastWide } from './actions'
 import { Player, player, setPlayer } from './player'
 import { capTimes, commit, drop, find, height, hold, live, patch, placed, S, set, useStore, width, type Sel } from './store'
 
@@ -20,14 +20,24 @@ export function Preview() {
   }, [W, H])
   return <div className={cfg.items.length ? 'stagebox' : 'stagebox blank'} ref={box} onDragOver={e => e.preventDefault()} onDrop={e => {
     const r = stage.current!.getBoundingClientRect(), pos: [number, number] = [(e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H]
-    dropped(e).forEach(f => dropFile(f, undefined, pos))
+    dropFiles(dropped(e), undefined, pos)
   }}>
     <div className="stage" ref={stage} style={{ width: size[0], height: size[1] }}>
       <canvas ref={a} /><canvas ref={b} className="topfx" />
       {ok && <Handles k={size[0] / W} />}
     </div>
-    {!cfg.items.length && <div className="empty"><Icon name={spec ? 'video' : 'folder'} size={34} /><strong>{spec ? '영상을 끌어다 놓으세요' : '편집할 작업을 열어 주세요'}</strong>{spec ? '위쪽에서 영상을 불러올 수도 있어요.' : '왼쪽 위에서 작업을 열거나 새로 만들 수 있어요.'}</div>}
+    {!cfg.items.length && (spec ? <div className="empty"><Icon name="video" size={34} /><strong>영상을 끌어다 놓으세요</strong>위쪽에서 영상을 불러올 수도 있어요.</div> : <Begin />)}
   </div>
+}
+
+/** 연 작업이 없을 때: 영상을 놓은 칸의 비율로 바로 시작한다 */
+function Begin() {
+  const [over, setOver] = useState<boolean | null>(null)
+  const go = async (l: string[], wide: boolean) => { lastWide(wide); const v = l.filter(isVideo); if (!v.length) return dropFiles(l); for (const f of v) await addClip(f, undefined, wide); const rest = l.filter(f => !isVideo(f)); if (rest.length) await dropFiles(rest) }
+  return <div className="empty begin"><strong>영상을 끌어다 놓으면 바로 시작해요</strong>
+    <div>{([[false, 'portrait', '쇼츠', '세로 9:16'], [true, 'wide', '롱폼', '가로 16:9']] as const).map(([wide, icon, name, about]) => <button key={name} className={over === wide ? 'over' : ''}
+      onClick={async () => go(await api.pick('file'), wide)} onDragOver={e => { e.preventDefault(); setOver(wide) }} onDragLeave={() => setOver(null)} onDrop={e => { e.stopPropagation(); setOver(null); go(dropped(e), wide) }}><Icon name={icon} size={34} /><b>{name}</b><small>{about}</small></button>)}</div>
+    작업은 영상 이름으로 저장돼요. 하던 작업은 왼쪽 위 "작업 열기"에 있어요.</div>
 }
 
 /** 화면 위에서 짤·자막을 눌러 고르고, 끌어서 옮기고, 모서리로 크기를 바꾼다 */
