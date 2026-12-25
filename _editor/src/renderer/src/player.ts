@@ -1,7 +1,7 @@
 // 미리보기: 영상·짤은 캔버스에 겹쳐 그리고, 자막은 완성본과 같은 libass 로 그린다. 계산은 compose_short.py 의 render() 를 따른다.
 import JASSUB from 'jassub'
 import { type Cam, camH } from '../../core/camera'
-import { outTime, type Placed, totalOf } from '../../core/timeline'
+import { joined, overlaysOn, outTime, type Placed, totalOf } from '../../core/timeline'
 import { api, isAudio, isVideo, join, mediaUrl } from './api'
 import { extras } from './extras'
 import { S, height, placed, width } from './store'
@@ -189,16 +189,20 @@ export class Player {
     c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.filter = 'none'; c.fillStyle = '#000'; c.fillRect(0, 0, c.canvas.width, c.canvas.height)
     c.setTransform(k, 0, 0, k, 0, 0)
     let ready = true
+    // 나누기만 한 컷들은 영상 하나로 이어서 튼다 (경계에서 새로 틀면 소리가 끊긴다)
+    const isOn = (i: Placed) => T >= i.off - 1e-6 && (T < i.off + i.dd || i.n === p.length - 1)
+    const key = (n: number): string => { while (joined(cfg, p, n)) n--; return cfg.items[n]._id }, live = new Set(p.filter(isOn).map(i => key(i.n)))
     for (const i of p) {
       if (T < i.off - 1.5 || T > i.off + i.dd + 0.05) continue
-      const it = cfg.items[i.n], next = cfg.items[i.n + 1], on = T >= i.off - 1e-6 && (T < i.off + i.dd || i.n === p.length - 1)
-      const v = this.vid(it._id, it.src, true), local = T - i.off - i.lead, t = clamp(local, 0, i.d)
+      const it = cfg.items[i.n], next = cfg.items[i.n + 1], on = isOn(i), id = key(i.n)
+      if (!on && live.has(id)) continue
+      const v = this.vid(id, it.src, true), local = T - i.off - i.lead, t = clamp(local, 0, i.d)
       const running = this.playing && on && local >= 0 && local < i.d
       const ok = this.sync(v, i.a + t, running)
       if (v.gain) {
         const xi = it.xfade && i.n ? clamp((T - i.off) / it.xfade) : 1, xo = next?.xfade ? clamp((i.off + i.dd - T) / next.xfade) : 1
-        const fi = it.afade_in ?? 0.03, fo = it.afade_out ?? 0.03
-        v.gain.gain.value = running ? db(it.gain_db) * clamp(t / fi) * clamp((i.d - t) / fo) * xi * xo : 0
+        const fi = it.afade_in ?? (joined(cfg, p, i.n) ? 0 : 0.03), fo = it.afade_out ?? (joined(cfg, p, i.n + 1) ? 0 : 0.03)
+        v.gain.gain.value = running ? db(it.gain_db) * (fi ? clamp(t / fi) : 1) * (fo ? clamp((i.d - t) / fo) : 1) * xi * xo : 0
       }
       if (!on) continue
       ready = ok && ready
@@ -258,11 +262,11 @@ export class Player {
     if (mode === 'fill' && bi && !bi.all) blurTo(ba, bi)
     if (it.cam && el.readyState >= 2 && !v.bad) drawCam(c, el, it.cam, k)
     const bubbles = (S.info?.bubbles ?? []).length ? (cfg.comments ?? []).map((m: any, n: number) => m.item === i.n && S.info!.bubbles[n] ? { ...S.info!.bubbles[n], t: [m.s, m.e], x: m.pos[0], y: m.pos[1] } : null).filter(Boolean) : []
-    for (const o of [...it.overlays ?? [], ...bubbles]) {
+    for (const o of [...overlaysOn(cfg, placed(), i.n), ...bubbles]) {
       const [o0, o1] = o.t
       if (src < o0 - 1 || src > o1) continue
       let pic: CanvasImageSource | null, pw = 0, ph = 0
-      if (o.video) { const ov = this.vid(o._id, o.video, false); this.sync(ov, src - (o.video_t0 ?? 0), run && src >= o0); pic = ov.el.readyState >= 2 && !ov.bad ? ov.el : null; pw = ov.el.videoWidth; ph = ov.el.videoHeight }
+      if (o.video) { const ov = this.vid(o._id, o.video, false), at = src - (o.video_t0 ?? 0), len = ov.el.duration; this.sync(ov, o.span && at > 0 && len > 0 && len < Infinity ? at % len : at, run && src >= o0); pic = ov.el.readyState >= 2 && !ov.bad ? ov.el : null; pw = ov.el.videoWidth; ph = ov.el.videoHeight }
       else { const im = this.image(o.img); pic = im; pw = im?.naturalWidth ?? 0; ph = im?.naturalHeight ?? 0 }
       if (src >= o0 && o.back) { blurTo(1, { sigma: o.back.sigma }); c.globalAlpha = alpha * (1 - (o.back.dim ?? 0.45)); c.fillStyle = '#000'; c.fillRect(0, cfg.title_band ?? 300, W, cfg.video_h ?? H - (cfg.title_band ?? 300)); c.globalAlpha = alpha }
       if (src < o0 || !pic) continue

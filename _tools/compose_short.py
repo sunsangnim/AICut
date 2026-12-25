@@ -47,6 +47,7 @@ compose.json (경로는 json 파일이 있는 폴더 기준):
                      "x": 140, "y": 580, "w": 800}]},          # 짤 (t 는 소스 시각, x·y·w 는 1080×1920 화면 px)
                      # 움직이는 대상(얼굴)을 따라가게: "track": [[소스 시각, x, y], ...] (x·y 는 짤 왼쪽 위, 점 사이는 직선으로 이음)
                      # 짤 대신 투명 영상: {"video": "source/캐릭터_투명.mov", "video_t0": 0, "t": [...], "fade": [0, 0], "x", "y", "w"}
+                     # 클립 끝을 넘겨 다음 클립까지 이어 보이기: t 끝을 out 보다 크게 하고 "span": true (완성본에서 끊김 없이 이어진다. 영상이 짧으면 반복. 클립 사이 빈 곳에서는 안 보임)
                      # 떠 있는 동안 뒤 화면(영상 칸)을 흐리고 어둡게: "back": {"sigma": 22, "dim": 0.45} (dim = 남길 밝기. 이 항목보다 앞에 적은 것까지 흐려진다)
                      #   (게임 화면 위에 방송 속 캐릭터만 얹을 때 — video_t0 = 그 영상 0초의 소스 시각)
       {"kind": "insert", "src": "사용소스/영상/전환.mp4", "in": 0, "out": 0.6, "gain_db": -5}   # 전환 영상 끼워넣기
@@ -122,14 +123,20 @@ def resolve(cfg, base):
                 note = f"경계 보정 {a:.2f}-{b:.2f} → {a2:.2f}-{b2:.2f}"
             a, b = a2, b2
         a, b = float(round(a * sfps) / sfps), float(round(b * sfps) / sfps)
-        d = b - a
         tail = float(it.get("tail", 0))   # 클립 끝(페이드아웃 뒤)에 검은 화면을 tail초 더 붙인다 — 소리는 무음, 그 위에 자막(소스 시각 b 이후)을 둘 수 있다
         lead = float(it.get("lead", 0))   # 클립 앞에 첫 화면을 lead초 멈춰 두고 소리는 무음 — 말이 그만큼 늦게 시작한다 (목소리는 안 자름)
         xf = float(it.get("xfade", 0)) if n else 0.0   # xfade: 앞 클립 끝과 이만큼(초) 겹쳐 서서히 바뀜(디졸브, 소리도 크로스페이드) — 전체 길이는 그만큼 줄어든다
         gap = 0.0 if xf else float(round(float(it.get("gap", 0)) * sfps) / sfps)   # gap: 이 클립 앞을 비워 둔다 (off 는 빈 곳이 끝나고 클립이 시작하는 시각)
+        # 나눈 자리: 같은 소스가 그대로 이어지면 join. 반올림 때문에 한 프레임 어긋난 것도 이어 붙인다
+        prev = items[-1] if items else None
+        join = bool(prev and not xf and not gap and not lead and not prev["tail"] and prev["path"] == src
+                    and abs(a - prev["b"]) < 1.01 / float(sfps) and prev["b"] < b)
+        if join:
+            a = prev["b"]
+        d = b - a
         total += gap - xf
         items.append({**it, "n": n, "path": src, "sw": sw, "sh": sh, "a": a, "b": b, "d": d,
-                      "lead": lead, "tail": tail, "gap": gap, "dd": d + lead + tail, "off": total, "vocals": vocals, "note": note})
+                      "lead": lead, "tail": tail, "gap": gap, "dd": d + lead + tail, "off": total, "join": join, "vocals": vocals, "note": note})
         total += d + lead + tail
     return items, total, fps
 
@@ -241,6 +248,12 @@ def make_bubble(path, text_w):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-i", "-",
                     str(path)], input=rgba.tobytes(), check=True)
     return w, h, (x0 + xb) / 2 + 4, 52
+
+
+def video_len(src):
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)],
+                         capture_output=True, text=True, check=True).stdout
+    return float(out.strip())
 
 
 def has_audio(src):
@@ -820,6 +833,31 @@ def top_fade(w, h, soft, path):
     return path
 
 
+def spill_overlays(items):
+    """span 짤을 뒤 클립에도 이어서 얹는다 (그 클립의 소스 시각으로 바꾼 사본). AICut 의 overlaysOn 과 같은 계산."""
+    zero = [it["off"] + it["lead"] - it["a"] for it in items]   # 완성본 시각 = 소스 시각 + zero
+    out = []
+    for m, it in enumerate(items):
+        more = []
+        for n in range(m):
+            for ov in items[n].get("overlays", []):
+                by = zero[n] - zero[m]
+                t0, t1 = ov["t"][0] + by, ov["t"][1] + by
+                if not ov.get("span") or t0 >= it["b"] or t1 <= it["a"]:
+                    continue
+                fi, fo = ov.get("fade", [0.15, 0])
+                c = {**ov, "t": [t0, t1], "fade": [0 if t0 < it["a"] else fi, min(fo, t1 - it["a"])]}
+                if ov.get("video"):
+                    c["video_t0"] = ov.get("video_t0", 0) + by
+                for key in ("track", "w_track"):
+                    if ov.get(key):
+                        c[key] = [[p[0] + by, *p[1:]] for p in ov[key]]
+                more.append(c)
+        out.append(more + it.get("overlays", []))
+    for it, l in zip(items, out):
+        it["overlays"] = l
+
+
 def render(cfg, base, stem, part=None, progress=None):
     """part = {"range": [시작, 끝], "height": 960, "out": 경로} → 그 구간만 낮은 화질로 (AICut의 구간 렌더). 없으면 완성본.
     progress(초) = 완성본 기준으로 몇 초까지 만들었는지 알려 준다."""
@@ -831,6 +869,7 @@ def render(cfg, base, stem, part=None, progress=None):
     pad = f",pad={W}:{H}:0:{band}:black" if band else ""
     caps = timed_captions(cfg, items, total)
     bubbles = bubble_layout(cfg, base, items)
+    spill_overlays(items)
     ass = base / f"{stem}.ass"
     warp_caps = [c for c in caps if c.get("warp")]
     ass.write_text(build_ass(cfg, items, caps, total, bubbles, mode="main" if warp_caps else "all"), encoding="utf-8")
@@ -952,9 +991,12 @@ def render(cfg, base, stem, part=None, progress=None):
                 graph.append(f"[ga{i}_{k}][gc{i}_{k}]overlay=0:{band}:{en}[gd{i}_{k}]")
                 cur = f"gd{i}_{k}"
             if ov.get("video"):   # 투명 영상(.mov) 오버레이 — "video_t0" = 그 영상 0초에 해당하는 소스 시각 (같은 방송에서 키잉한 캐릭터 레이어 등)
-                oi = add_input("-ss", f"{max(a - ov.get('video_t0', 0), 0):.4f}", "-t", f"{d:.4f}",
-                               "-i", str((base / ov["video"]).resolve()))
+                ss, loop = max(a - ov.get("video_t0", 0), 0), []
+                if ov.get("span"):   # 다음 클립까지 이어지는 영상은 길이가 모자라면 처음부터 반복한다
+                    ss, loop = ss % video_len(base / ov["video"]), ["-stream_loop", "-1"]
                 late = max(ov.get("video_t0", 0) - a, 0)   # 클립 중간에 시작하는 영상(움짤 등)은 그 시각까지 밀어 둔다
+                oi = add_input(*loop, "-ss", f"{ss:.4f}", "-t", f"{max(d - late, 1 / fps):.4f}",   # 밀어 둔 만큼 짧게: 클립보다 길면 overlay 가 클립을 늘린다
+                               "-i", str((base / ov["video"]).resolve()))
                 vsrc = f"[{oi}:v]setpts=PTS-STARTPTS+{late:.4f}/TB,fps={fps},"
             else:
                 oi = add_input("-loop", "1", "-framerate", str(fps), "-t", f"{d:.4f}", "-i", str((base / ov["img"]).resolve()))
@@ -1008,7 +1050,7 @@ def render(cfg, base, stem, part=None, progress=None):
                          f"fade=t=in:st={bo['t'] - a:.3f}:d={bo.get('ease', 0.7)}:alpha=1[yl{i}]")
             graph.append(f"[ya{i}][yl{i}]overlay=0:{band}[yz{i}]")
             cur = f"yz{i}"
-        vf = []
+        vf = [f"trim=end_frame={round(d * fps)}"]   # 입력 길이(-t)는 반올림이라 한 프레임 더 들어올 수 있다. 그러면 그 뒤가 전부 밀린다
         if it.get("fade_in"):
             vf.append(f"fade=t=in:st=0:d={it['fade_in']}:color=0x{it.get('fade_in_color', '000000')}")
         if it.get("fade_out"):
@@ -1022,11 +1064,14 @@ def render(cfg, base, stem, part=None, progress=None):
         if it["gap"]:
             vf.append(f"tpad=start_duration={it['gap']:.4f}:start_mode=add:color=black")
         graph.append(f"[{cur}]{','.join(vf)}[v{i}]")
-        fo_a = it.get("afade_out", 0.03)
+        # 끊김 없이 이어지는 자리는 소리를 줄였다 키우지 않는다. (afade 는 d=0 이면 기본 길이로 걸리므로 아예 뺀다)
+        fi_a = it.get("afade_in", 0 if it["join"] else 0.03)
+        fo_a = it.get("afade_out", 0 if i + 1 < len(items) and items[i + 1]["join"] else 0.03)
+        fades = (f",afade=t=in:d={fi_a}" if fi_a else "") + (f",afade=t=out:st={max(d - fo_a, 0):.4f}:d={fo_a}" if fo_a else "")
         lead_ms = round((it["gap"] + lead) * 1000)
-        sound = f"[{vi}:a]" if has_audio(it["path"]) else f"anullsrc=r=48000:cl=stereo,atrim=duration={d:.4f},"   # 소리 없는 영상은 무음으로 채운다
-        graph.append(f"{sound}asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
-                     f"volume={it.get('gain_db', 0)}dB,afade=t=in:d={it.get('afade_in', 0.03)},afade=t=out:st={max(d - fo_a, 0):.4f}:d={fo_a}"
+        sound = f"[{vi}:a]" if has_audio(it["path"]) else "anullsrc=r=48000:cl=stereo,"   # 소리 없는 영상은 무음으로 채운다
+        graph.append(f"{sound}asetpts=PTS-STARTPTS,atrim=duration={d:.6f},aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                     f"volume={it.get('gain_db', 0)}dB{fades}"
                      + (f",adelay={lead_ms}|{lead_ms}" if lead_ms else "") + (f",apad=pad_dur={it['tail']:.3f}" if it["tail"] else "") + f"[a{i}]")
     n = len(items)
     fonts = A.fonts_arg(base)

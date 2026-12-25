@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { closeGap, layout, outTime, removeItem, splitAt, srcTime, totalOf, trimItem } from '../src/core/timeline'
+import { closeGap, joined, layout, outTime, overlaysOn, removeItem, spans, splitAt, srcTime, totalOf, trimItem } from '../src/core/timeline'
 import { ensureIds, merge3, stripIds } from '../src/core/merge'
 
 const cfg = () => ensureIds({
@@ -63,7 +63,38 @@ it('컷을 줄이면 빈 곳이 남아 다른 컷이 움직이지 않는다', ()
   const l = trimItem(c0, 1, 13, 20).cfg; expect(off(l)).toEqual([0, 13, 20]); expect(l.items[1].gap).toBe(3)
   const r = trimItem(l, 1, 13, 18).cfg; expect(off(r)).toEqual([0, 13, 20]); expect(r.items[2].gap).toBe(2)
   const back = trimItem(r, 1, 10, 20).cfg; expect(back.items.map((i: any) => i.gap)).toEqual([undefined, undefined, undefined]); expect(off(back)).toEqual([0, 10, 20])
-  expect(off(trimItem(c0, 0, 4, 10).cfg)).toEqual([4, 10, 20]); expect(off(trimItem(c0, 1, 8, 20).cfg)).toEqual([0, 10, 22])
+  expect(off(trimItem(c0, 0, 4, 10).cfg)).toEqual([0, 6, 16]); expect(off(trimItem(c0, 1, 8, 20).cfg)).toEqual([0, 10, 22])
   const s = closeGap(trimItem(c0, 0, 4, 10).cfg, 0); expect(off(s)).toEqual([0, 6, 16]); expect(s.sfx[0].at).toBe(8)
   const x = { ...c0, items: c0.items.map((i: any, n: number) => n === 1 ? { ...i, xfade: 0.5 } : i) }; expect(trimItem(x, 0, 0, 8).cfg.items[1].gap).toBeUndefined()
+})
+describe('컷을 넘는 짤 (span)', () => {
+  const two = () => ({ items: [
+    { src: 'a', in: 0, out: 10, overlays: [{ _id: 'o', video: 'g.mp4', video_t0: 8, t: [8, 13], span: true, fade: [0.5, 0.2] }] },
+    { src: 'a', in: 50, out: 52 }, { src: 'b', in: 5, out: 10, gap: 0.5 }] }) as any
+  it('끝이 다음 컷 안이면 이어진다', () => {
+    const p = layout(two()); expect([spans(p, 0, 10), spans(p, 0, 10.5), spans(p, 2, 99)]).toEqual([undefined, true, undefined])
+  })
+  it('뒤 컷에서는 완성본 시각이 같은 사본으로 보인다', () => {
+    const c = two(), p = layout(c), [o] = overlaysOn(c, p, 1), [q] = overlaysOn(c, p, 2)
+    expect(o).toMatchObject({ _id: 'o', t: [48, 53], video_t0: 48, fade: [0, 0.2] })
+    expect(outTime(p, 2, q.t[1])).toBeCloseTo(13) // 빈 곳이 있어도 끝나는 시각은 그대로
+    delete c.items[0].overlays[0].span; expect(overlaysOn(c, p, 1)).toEqual([])
+  })
+  it('나눠도 두 번 겹쳐 그리지 않는다', () => {
+    const c = splitAt(two(), 9), p = layout(c); expect(p.map((_, n) => overlaysOn(c, p, n).length)).toEqual([1, 1, 1, 1])
+  })
+})
+describe('나눈 자리와 첫 컷', () => {
+  const one = () => ({ items: [{ _id: 'i', src: 'a', in: 0, out: 20, overlays: [{ _id: 'c', card: {}, t: [8, 12] }, { _id: 'm', card_of: 'c', video: 'g.mp4', video_t0: 8, t: [8, 12] }] }] }) as any
+  it('첫 컷의 앞을 잘라도 검은 화면이 생기지 않는다', () => {
+    const c = trimItem(one(), 0, 18, 20).cfg; expect(c.items[0].gap).toBeUndefined(); expect(layout(c)[0].off).toBe(0)
+  })
+  it('나누기만 한 자리는 이어지고, 한 프레임 어긋난 것도 붙는다', () => {
+    const c = splitAt(one(), 10.0071); expect(joined(c, layout(c), 1)).toBe(true); expect(totalOf(layout(c))).toBeCloseTo(20)
+    c.items[1].in = 10.012; const p = layout(c); expect(p[1].a).toBe(p[0].b); expect(totalOf(p)).toBeCloseTo(20)
+    c.items[1].in = 10.1; expect(joined(c, layout(c), 1)).toBe(false)
+  })
+  it('나눈 카드의 짤은 자기 쪽 카드를 따라간다', () => {
+    const [k, m] = splitAt(one(), 10).items[1].overlays; expect(k._id).not.toBe('c'); expect(m.card_of).toBe(k._id); expect(m._id).not.toBe('m')
+  })
 })

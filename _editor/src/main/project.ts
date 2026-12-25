@@ -4,6 +4,7 @@ import { copyFile, mkdir, readdir, readFile, rename, writeFile } from 'node:fs/p
 import { basename, dirname, extname, join, relative, resolve, isAbsolute } from 'node:path'
 import { app } from 'electron'
 import { fill, type Settings } from '../core/settings'
+import { workName } from '../core/naming'
 import { libraryOf, WORKS } from './paths'
 
 export const slash = (p: string) => p.replaceAll('\\', '/')
@@ -24,11 +25,12 @@ export async function openProject(spec: string) {
   if (!Array.isArray(cfg.items)) throw new Error('편집 파일(compose.json)이 아니에요')
   return { spec, base: dirname(spec), stem: stemOf(spec), cfg }
 }
-/** free: 같은 이름이 있으면 뒤에 번호를 붙인다 */
-export async function createProject(name: string, wide: boolean, free = false) {
+const ymd = (d: Date) => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+/** free: 같은 이름이 있으면 뒤에 번호를 붙인다. src: 날짜를 따올 소스 영상 (없으면 오늘) */
+export async function createProject(name: string, wide: boolean, free = false, src?: string) {
   let n = safe(name)
   if (!n) throw new Error('이름을 적어 주세요')
-  const d = new Date(), day = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+  const day = (src && workName(src).day) || ymd(src && existsSync(src) ? statSync(src).mtime : new Date())
   const at = () => join(WORKS, `${day} ${n} ${wide ? '롱폼' : '쇼츠'}`, n), first = n
   if (free) for (let k = 2; existsSync(at()); k++) n = `${first} ${k}`
   const base = at()

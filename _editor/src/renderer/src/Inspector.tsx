@@ -9,7 +9,7 @@ import { CapInput } from './Preview'
 import { openCard } from './CardBox'
 import { frameCut } from './Camera'
 import { capTimes, commit, find, patch, placed, S, set, srcAt, useStore } from './store'
-import { closeGap, round, trimItem } from '../../core/timeline'
+import { closeGap, round, spans, trimItem } from '../../core/timeline'
 
 export function Num({ label, v, on, step = 0.1, unit }: { label: string; v: number | undefined; on: (n: number) => void; step?: number; unit?: string }) {
   const [t, setT] = useState(''), show = v == null ? '' : String(round(v, 3)); useEffect(() => setT(show), [show])
@@ -62,7 +62,7 @@ export function Inspector() {
   if (sel.kind === 'overlays') {
     const n = cfg.items.findIndex(i => (i.overlays ?? []).includes(x)), T = (t: number) => p[n].off + p[n].lead + t - p[n].a, [fi, fo] = x.fade ?? [0.15, 0]
     return <div className="insp">{head(x.card ? '도네카드' : fileName(x.video ?? x.img))}
-      <div className="row">{x.card && <button className="primary" onClick={() => openCard(x._id)}><Icon name="card" size={14} />카드 고치기</button>}<Num label="시작" v={T(x.t[0])} on={v => { const t0 = srcAt(p, n, v), by = t0 - x.t[0]; up({ t: [t0, round(x.t[1] + by, 4)], ...(x.video ? { video_t0: round((x.video_t0 ?? 0) + by, 4) } : {}) }) }} /><Num label="끝" v={T(x.t[1])} on={v => up({ t: [x.t[0], srcAt(p, n, v)] })} />
+      <div className="row">{x.card && <button className="primary" onClick={() => openCard(x._id)}><Icon name="card" size={14} />카드 고치기</button>}<Num label="시작" v={T(x.t[0])} on={v => { const t0 = srcAt(p, n, v), by = t0 - x.t[0]; up({ t: [t0, round(x.t[1] + by, 4)], ...(x.span ? { span: spans(p, n, x.t[1] + by) } : {}), ...(x.video ? { video_t0: round((x.video_t0 ?? 0) + by, 4) } : {}) }) }} /><Num label="끝" v={T(x.t[1])} on={v => { const t1 = srcAt(p, n, v); up({ t: [x.t[0], t1], span: spans(p, n, t1) }) }} />
         {x.w != null && <Num label="폭" step={10} v={x.w} on={w => up({ w })} />}{x.w != null && [0.8, 1.3, 1.5].map(k => <button key={k} onClick={() => up({ w: Math.round(x.w * k) })}>{k}배</button>)}</div>
       <div className="row">{x.x != null && !x.track && !x.anchor_br && <><Num label="가로" step={5} v={x.x} on={v => up({ x: v })} /><Num label="세로" step={5} v={x.y} on={v => up({ y: v })} /></>}
         <Num label="페이드인" v={fi} on={v => up({ fade: [Math.max(v, 0), fo] })} /><Num label="페이드아웃" v={fo} on={v => up({ fade: [fi, Math.max(v, 0)] })} /><Num label="투명도" step={0.05} v={x.opacity ?? 1} on={v => up({ opacity: v >= 1 ? undefined : Math.max(v, 0) })} /></div></div>

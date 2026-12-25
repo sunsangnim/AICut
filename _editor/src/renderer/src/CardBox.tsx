@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BACK, type Card, dropKin, hides, inSlot, stale, tidy } from '../../core/card'
 import { cellOf } from '../../core/camera'
-import { type Cfg, outTime, round } from '../../core/timeline'
+import { type Cfg, outTime, round, spans, totalOf } from '../../core/timeline'
 import { addSfx, layIn } from './actions'
 import { api, fileName, isAudio, isImage, isVideo, join, mediaUrl } from './api'
 import { dropped } from './actions'
@@ -64,7 +64,7 @@ function Box({ id, done }: { id: string | null; done: () => void }) {
     if (!ok) return
     setBusy(true)
     try {
-      const spec = S.project?.spec, s = old ? { item: n0, t: old.t[0] } : at(T0), i = placed()[s.item], it = S.cfg.items[s.item], t0 = old ? s.t : Math.max(s.t, i.a), t = [t0, round(Math.min(t0 + secs, i.b), 4)]
+      const spec = S.project?.spec, s = old ? { item: n0, t: old.t[0] } : at(T0), i = placed()[s.item], it = S.cfg.items[s.item], t0 = old ? s.t : Math.max(s.t, i.a), pl = placed(), end = old?.span ? i.a + totalOf(pl) - i.off - i.lead : i.b, t = [t0, round(Math.min(t0 + secs, end), 4)], span = old?.span && spans(pl, s.item, t[1])
       if (t[1] - t[0] < 0.1) throw new Error('컷이 끝나는 자리라 넣을 수 없어요. 재생 위치를 조금 앞으로 옮겨 주세요')
       const r = await draw(card, join(base, DIR)), my = old?._id ?? newId()
       const same = kin && meme === join(base, kin.video ?? kin.img)
@@ -73,6 +73,7 @@ function Box({ id, done }: { id: string | null; done: () => void }) {
       const o = old ? { ...old, card, img: keep(base, r).img, t } : { _id: my, card, ...keep(base, r), t, fade: [0, 0], back: BACK }
       const put = (l: any[] = []) => { const rest = l.filter(v => v.card_of !== my), k = rest.findIndex(v => v._id === my), pair = [o, ...(next ? [next] : [])]; return k < 0 ? [...rest, ...pair] : [...rest.slice(0, k), ...pair, ...rest.slice(k + 1)] }
       const c = dropKin(S.cfg, my)
+      for (const v of [o, next] as any[]) if (v) { if (span) v.span = true; else delete v.span }
       commit({ ...c, items: c.items.map(x => x._id === it._id ? { ...x, overlays: put(x.overlays) } : x) })
       if (sound) { localStorage.setItem('card.sound', sound); await addSfx(sound, T0) }
       if (t[1] - t[0] < secs - 0.05) toast(`컷이 끝나는 곳까지 ${(t[1] - t[0]).toFixed(1)}초만 넣었어요`)

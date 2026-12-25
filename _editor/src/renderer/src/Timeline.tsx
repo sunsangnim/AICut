@@ -1,7 +1,7 @@
 import { useTime } from './Preview'
 import { Icon } from './Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { closeGap, round, trimItem } from '../../core/timeline'
+import { closeGap, round, spans, trimItem } from '../../core/timeline'
 import { moveKin } from '../../core/card'
 import { api, clock, fileName, join } from './api'
 import { addCaption, dropFiles, dropped } from './actions'
@@ -33,7 +33,7 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
   const bars: Bar[] = [], T = capTimes(p)
   cfg.items.forEach((it, n) => {
     bars.push({ s: { kind: 'items', id: it._id }, a: p[n].off, b: p[n].off + p[n].dd, row: 0, label: fileName(it.src), cls: miss.has(it.src) ? 'miss' : it.kind, edges: true })
-    for (const o of it.overlays ?? []) { const f = (t: number) => p[n].off + p[n].lead + Math.min(Math.max(t, p[n].a), p[n].b) - p[n].a; bars.push({ s: { kind: 'overlays', id: o._id }, a: f(o.t[0]), b: f(o.t[1]), row: 2, label: fileName(o.video ?? o.img), cls: miss.has(o.video ?? o.img) ? 'miss' : '', edges: true }) }
+    for (const o of it.overlays ?? []) { const f = (t: number) => p[n].off + p[n].lead + Math.min(Math.max(t, p[n].a), p[n].b) - p[n].a; bars.push({ s: { kind: 'overlays', id: o._id }, a: f(o.t[0]), b: o.span ? Math.min(p[n].off + p[n].lead + o.t[1] - p[n].a, tot) : f(o.t[1]), row: 2, label: fileName(o.video ?? o.img), cls: miss.has(o.video ?? o.img) ? 'miss' : '', edges: true }) }
   })
   for (const c of cfg.captions ?? []) { const t = T.get(c._id); if (t) bars.push({ s: { kind: 'captions', id: c._id }, a: t[0], b: t[1], row: 1, label: c.text.replaceAll('\\N', ' ').replaceAll('*', ''), cls: c.pos ? 'free' : '', edges: true }) }
   for (const m of cfg.comments ?? []) if (p[m.item]) { const f = (t: number) => p[m.item].off + p[m.item].lead + t - p[m.item].a; bars.push({ s: { kind: 'comments', id: m._id }, a: f(m.s), b: f(m.e), row: 2, label: m.text.replaceAll('\\N', ' '), edges: true }) }
@@ -73,10 +73,12 @@ export function Timeline({ range, setRange }: { range: [number, number] | null; 
       } else if (b.s.kind === 'captions' || b.s.kind === 'comments') live(patch(base, b.s, { s: srcAt(p, o.item, a), e: srcAt(p, o.item, z1) }))
       else if (b.s.kind === 'overlays') {
         const n = base.items.findIndex(i => (i.overlays ?? []).some((q: any) => q._id === b.s.id)), q = base.items[n].overlays.find((v: any) => v._id === b.s.id)
-        const t0 = edge > 0 ? q.t[0] : srcAt(p, n, a), t1 = edge < 0 ? q.t[1] : edge ? srcAt(p, n, z1) : round(q.t[1] + t0 - q.t[0], 4), by = t0 - q.t[0]
+        const t0 = edge > 0 ? q.t[0] : srcAt(p, n, a), t1 = edge < 0 ? q.t[1] : edge ? srcAt(p, n, Math.min(z1, tot)) : round(q.t[1] + t0 - q.t[0], 4), by = t0 - q.t[0]
         if (t0 >= p[n].b || t1 <= p[n].a) return
+        // 컷 끝을 넘기면 다음 컷까지 이어서 보인다. 끝이 컷 뒤에 가려져 있던 짤은 옮기기만 해서는 드러나지 않는다
+        const span = edge > 0 || q.span || q.t[1] <= p[n].b + 1e-3 ? spans(p, n, t1) : undefined
         const mv = (l: any[]) => l.map(k => [round(k[0] + by, 4), ...k.slice(1)])
-        live(moveKin(patch(base, b.s, { t: [t0, t1], ...(!edge && q.video ? { video_t0: round((q.video_t0 ?? 0) + by, 4) } : {}), ...(!edge && q.track ? { track: mv(q.track) } : {}), ...(!edge && q.w_track ? { w_track: mv(q.w_track) } : {}) }), b.s.id, by, t1 - q.t[1], !edge))
+        live(moveKin(patch(base, b.s, { t: [t0, t1], span, ...(!edge && q.video ? { video_t0: round((q.video_t0 ?? 0) + by, 4) } : {}), ...(!edge && q.track ? { track: mv(q.track) } : {}), ...(!edge && q.w_track ? { w_track: mv(q.w_track) } : {}) }), b.s.id, by, t1 - q.t[1], !edge))
       } else if (edge > 0) live(patch(base, b.s, { dur: round(z1 - b.a) }))
       else if (edge < 0) live(patch(base, b.s, { at: round(a), t: undefined, item: undefined, from: round(Math.max((o.from ?? 0) + a - b.a, 0)), ...(o.dur ? { dur: round(o.dur - (a - b.a)) } : {}), _lost: undefined }))
       else live(patch(base, b.s, { at: round(a), t: undefined, item: undefined, _lost: undefined }))

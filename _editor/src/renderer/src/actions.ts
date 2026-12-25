@@ -1,5 +1,6 @@
 import { cellOf } from '../../core/camera'
 import { dropKin, inSlot } from '../../core/card'
+import { workName } from '../../core/naming'
 import { removeItem, round, splitAt } from '../../core/timeline'
 import { api, fileName, isAudio, isImage, isVideo, join } from './api'
 import { addAny, findFont, isEffect } from './extras'
@@ -13,12 +14,12 @@ let askRange: (src: string, m: any, wide?: boolean) => void = () => {}
 export const onAskRange = (f: typeof askRange) => { askRange = f }
 
 let making: Promise<unknown> | null = null
-/** 연 작업이 없으면 영상 이름으로 새 작업을 만든다. 비율은 놓은 칸, 세로 영상이면 쇼츠, 아니면 지난번에 쓴 비율 */
+/** 연 작업이 없으면 소스의 날짜와 제목(naming.ts)으로 새 작업을 만든다. 비율은 놓은 칸, 세로 영상이면 쇼츠, 아니면 지난번에 쓴 비율 */
 async function begin(src: string, m: any, wide?: boolean) {
   await making
   if (S.project) return
-  const w = wide ?? (m.h > m.w ? false : localStorage.getItem('wide') === '1'), name = fileName(src).replace(/\.[^.]+$/, '').slice(0, 40).trim()
-  making = load(api.create(name || '새 작업', w, true)).finally(() => { making = null })
+  const w = wide ?? (m.h > m.w ? false : localStorage.getItem('wide') === '1'), name = workName(src).title
+  making = load(api.create(name || '새 작업', w, true, src)).finally(() => { making = null })
   await making
 }
 export const lastWide = (wide: boolean) => localStorage.setItem('wide', wide ? '1' : '0')

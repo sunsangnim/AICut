@@ -23,7 +23,8 @@ export function stale(before: Cfg, after: Cfg): [number, any][] {
 /** 카드를 옮기거나 줄이면 짤도 같이. d0·d1 = 시작과 끝이 움직인 초, move = 통째로 옮기는 중 */
 export function moveKin(cfg: Cfg, id: string, d0: number, d1: number, move: boolean): Cfg {
   const r = (v: number) => Number(v.toFixed(4))
-  return { ...cfg, items: cfg.items.map(i => (i.overlays ?? []).some((o: any) => o.card_of === id) ? { ...i, overlays: i.overlays.map((o: any) => o.card_of !== id ? o
-    : { ...o, t: [r(o.t[0] + d0), r(o.t[1] + d1)], ...(o.video && (move || d0) ? { video_t0: r((o.video_t0 ?? 0) + d0) } : {}) }) } : i) }
+  const span = cfg.items.flatMap(i => i.overlays ?? []).find((o: any) => o._id === id)?.span // 카드가 다음 컷까지 이어지면 짤도
+  const kin = ({ span: _, ...o }: any) => ({ ...o, ...(span ? { span } : {}), t: [r(o.t[0] + d0), r(o.t[1] + d1)], ...(o.video && (move || d0) ? { video_t0: r((o.video_t0 ?? 0) + d0) } : {}) })
+  return { ...cfg, items: cfg.items.map(i => (i.overlays ?? []).some((o: any) => o.card_of === id) ? { ...i, overlays: i.overlays.map((o: any) => o.card_of === id ? kin(o) : o) } : i) }
 }
 export const dropKin = (cfg: Cfg, id: string): Cfg => ({ ...cfg, items: cfg.items.map(i => (i.overlays ?? []).some((o: any) => o.card_of === id) ? { ...i, overlays: i.overlays.filter((o: any) => o.card_of !== id) } : i) })

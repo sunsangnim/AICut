@@ -1,4 +1,5 @@
 import { type Cam, camH, cellOf, fitCam, keepCorner } from '../../core/camera'
+import { overlaysOn } from '../../core/timeline'
 import { frameCut } from './Camera'
 import { Icon } from './Icon'
 import { useEffect, useRef, useState } from 'react'
@@ -51,7 +52,7 @@ function Handles({ k }: { k: number }) {
     if (T < i.off || T >= i.off + i.dd) continue
     const src = Math.min(Math.max(T - i.off - i.lead, 0), i.d) + i.a
     const m: Cam | undefined = cfg.items[i.n].cam; if (m) boxes.push({ s: { kind: 'items', id: cfg.items[i.n]._id }, x: m.x, y: m.y, w: m.w, h: camH(m), o: m })
-    for (const o of cfg.items[i.n].overlays ?? []) if (src >= o.t[0] && src <= o.t[1]) {
+    for (const o of overlaysOn(cfg, p, i.n)) if (src >= o.t[0] && src <= o.t[1]) {
       const v = document.querySelector('canvas') && (player as any).vids.get(o._id)?.el, im = o.img && (player as any).imgs.get(`${S.project!.base}\\${o.img.replaceAll('/', '\\')}`)
       const r = v?.videoWidth ? v.videoHeight / v.videoWidth : im?.naturalWidth ? im.naturalHeight / im.naturalWidth : 1, w = o.w ?? 200, h = w * r
       const [x, y] = o.track ? o.track[0].slice(1) : o.anchor_br ? [o.anchor_br[0] - w, o.anchor_br[1] - h] : [o.x, o.y]
