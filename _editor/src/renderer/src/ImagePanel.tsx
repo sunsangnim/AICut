@@ -4,7 +4,8 @@ import { api, fileName, join, mediaUrl } from './api'
 import { Icon } from './Icon'
 import { addFiles, addScene, addText, change, commit, cutout, duplicate, endBrush, exportAs, I, layer, moveLayer, patchLayer, redo, removeLayer, setI, undo, useImage } from './image'
 import { Num } from './Inspector'
-import { bitmap, FONTS, isMissing } from './paint'
+import { FontSelect } from './extras'
+import { bitmap, isMissing } from './paint'
 import { useStore } from './store'
 
 const label = (l: Layer) => l.name ?? (l.type === 'text' ? l.text.replaceAll('*', '').replaceAll('\n', ' ') || '빈 글자' : fileName(l.img))
@@ -45,7 +46,7 @@ function Props() {
   const pen = (b: 'erase' | 'restore') => brush === b ? endBrush() : setI({ brush: b }), idx = I.doc.layers.indexOf(l)
   return <div className="iprops" key={l._id}>
     {text ? <section><h4>글자</h4><textarea className="capinput" value={l.text} rows={2} title="*별표*로 감싼 글은 강조색이 돼요" onKeyDown={e => { e.stopPropagation(); if (e.key === 'Escape') e.currentTarget.blur() }} onChange={e => up({ text: e.target.value }, 'text')} />
-      <div className="row"><select aria-label="글꼴" value={l.font ?? 'Cafe24Ssurround'} style={{ fontFamily: `"${l.font ?? 'Cafe24Ssurround'}"` }} onChange={e => up({ font: e.target.value })}>{FONTS.map(([f, n]) => <option key={f} value={f} style={{ fontFamily: `"${f}"` }}>{n}</option>)}</select>
+      <div className="row"><FontSelect by="id" v={l.font ?? 'Cafe24Ssurround'} on={font => font && up({ font })} />
         {([['left', '왼쪽'], ['center', '가운데'], ['right', '오른쪽']] as const).map(([a, n]) => <button key={a} className={(l.align ?? 'center') === a ? 'on' : ''} aria-label={`${n} 맞춤`} title={`${n} 맞춤`} onClick={() => up({ align: a })}><Icon name={a} /></button>)}</div>
       <div className="row">{num('크기', 'size')}{num('줄 간격', 'lh', 0.05, 1.1)}</div><div className="row"><Color name="글자색" v={l.color ?? '#ffffff'} on={c => up({ color: c }, 'color')} /><Color name="강조색" v={l.hl ?? '#ffd200'} on={c => up({ hl: c }, 'hl')} /></div>
       <div className="row"><button className={l.box ? 'on' : ''} onClick={() => up({ box: l.box ? undefined : '#000000' })}>글 상자</button>{l.box && <><Color name="상자색" v={l.box} on={c => up({ box: c }, 'box')} />{num('여백', 'boxPad', 2, Math.round(l.size * 0.2))}</>}</div></section>

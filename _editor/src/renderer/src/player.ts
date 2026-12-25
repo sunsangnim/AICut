@@ -2,6 +2,7 @@
 import JASSUB from 'jassub'
 import { outTime, type Placed, totalOf } from '../../core/timeline'
 import { api, isAudio, isVideo, join, mediaUrl } from './api'
+import { extras } from './extras'
 import { S, height, placed, width } from './store'
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(Math.max(v, a), b)
@@ -252,20 +253,29 @@ export class Player {
   }
 
   // ------------------------------------------------ 자막 (libass)
+  private fontsIn = new Set<string>()
+  /** 자막에 나오는 글꼴 파일만 (많이 더해 둬도 느려지지 않게) */
+  private fontsOf(ass: string) { const names = new Set([...ass.matchAll(/^Style: [^,]+,([^,]+),/gm)].map(m => m[1])); return extras().fonts.filter(f => /^(Cafe24Ssurround|BlackHanSans-Regular)$/.test(f.id) || f.names.some(n => names.has(n))).map(f => f.file) }
+  /** 글꼴이 늘거나 줄면 자막 그리는 도구를 새로 만든다 */
+  newFonts() { if (this.subBusy) { setTimeout(() => this.newFonts(), 100); return } this.sub?.destroy(); this.sub = null; this.host.querySelector('canvas.subs')?.remove(); this.assNow = ''; this.subT = -1; this.dirty = true }
   private async subtitles() {
     const ass = S.info?.ass
-    if (!ass || this.subBusy) return
+    if (!ass || this.subBusy || !extras().fonts.length) return
     const r = this.host.getBoundingClientRect(), w = Math.round(r.width * devicePixelRatio), h = Math.round(r.height * devicePixelRatio)
     if (!w || (this.sub && ass === this.assNow && Math.abs(this.T - this.subT) < 1e-4 && this.subW === w)) return
     this.subBusy = true
     try {
       if (!this.sub) {
         const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.className = 'subs'; this.host.append(cv)
-        const fonts = (await api.fonts()).map(mediaUrl)
-        this.sub = new JASSUB({ canvas: cv, subContent: ass, fonts, queryFonts: false, defaultFont: 'Cafe24 Ssurround' })
+        this.fontsIn = new Set(this.fontsOf(ass))
+        this.sub = new JASSUB({ canvas: cv, subContent: ass, fonts: [...this.fontsIn].map(mediaUrl), queryFonts: false, defaultFont: 'Cafe24 Ssurround' })
         await this.sub.ready
         setTimeout(() => { this.subT = -1 }, 700) // 글꼴이 늦게 들어오면 다시 그린다
-      } else if (ass !== this.assNow) await this.sub.renderer.setTrack(ass)
+      } else if (ass !== this.assNow) {
+        const more = this.fontsOf(ass).filter(f => !this.fontsIn.has(f))
+        if (more.length) { more.forEach(f => this.fontsIn.add(f)); await this.sub.renderer.addFonts(more.map(mediaUrl)) }
+        await this.sub.renderer.setTrack(ass)
+      }
       const T = this.T
       await this.sub.manualRender({ expectedDisplayTime: performance.now(), width: w, height: h, mediaTime: T }, ass !== this.assNow || this.subT < 0)
       if (this.subT >= 0 && ass !== this.assNow) (window as any).__subShown = performance.now()

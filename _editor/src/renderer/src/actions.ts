@@ -1,5 +1,6 @@
 import { removeItem, round, splitAt } from '../../core/timeline'
 import { api, fileName, isAudio, isImage, isVideo, join } from './api'
+import { addAny, findFont, isEffect } from './extras'
 import { player } from './player'
 import { needPack } from './packs'
 import { C } from './prefs'
@@ -57,6 +58,15 @@ export async function addSfx(src: string, T = player.T) {
     commit(add(S.cfg, 'sfx', { _id: id, src: rel, at: round(T), gain_db: C.edit.sfxDb })); set({ sel: { kind: 'sfx', id } })
   } catch (e) { fail(e) }
 }
+/** 배경이 투명한 효과 영상을 화면 전체에 (자막 위) */
+export async function addVfx(src: string, T = player.T) {
+  const p = S.project; if (!p || !S.cfg.items.length) return toast('먼저 영상을 넣어 주세요', true)
+  try {
+    const rel = await api.bring(p.base, src, '사용소스/영상'), id = newId()
+    if (S.project?.spec !== p.spec) return
+    commit(add(S.cfg, 'vfx', { _id: id, src: rel, at: round(T), gain_db: C.edit.sfxDb })); set({ sel: { kind: 'vfx', id } })
+  } catch (e) { fail(e) }
+}
 export function addCaption(T = player.T) {
   if (!S.cfg.items.length) return
   const s = at(T), i = placed()[s.item], id = newId()
@@ -64,7 +74,9 @@ export function addCaption(T = player.T) {
 }
 export async function dropFile(path: string, T?: number, pos?: [number, number], asClip = false) {
   if (/\.compose\.json$/i.test(path)) return load(api.open(path))
+  if (/\.(ttf|otf|effect\.json)$/i.test(path)) return void addAny([path])
   if (isAudio(path)) return addSfx(path, T)
+  if (!asClip && S.cfg.items.length && await isEffect(path)) return addVfx(path, T)
   if (isVideo(path) && (asClip || !S.cfg.items.length)) return addClip(path)
   if (isImage(path) || isVideo(path)) return addOverlay(path, T, pos)
   toast(`넣을 수 없는 파일이에요: ${fileName(path)}`, true)
@@ -123,6 +135,8 @@ export async function render(range?: [number, number]) {
     const out = range ? await api.fresh(p.base, '.edit/구간', '구간.mp4') : ''
     const r = await runJob('render', range ? '구간 렌더 중' : '렌더 중', { spec, stem: range ? `${p.stem}.구간` : p.stem, part: range ? { range, height: height() > width() ? 960 : 720, out } : null }, range ? range[1] - range[0] : total())
     toast(range ? '구간 렌더가 끝났어요' : '렌더가 끝났어요', false, r.out)
+    const gone = [...new Set([S.cfg.fonts?.title, S.cfg.fonts?.caption, ...(S.cfg.captions ?? []).map((c: any) => c.font)])].filter(f => f && !findFont(f))
+    if (gone.length) toast(`없는 글꼴이 있어서 다른 글꼴로 나왔어요: ${gone.join(', ')}`, true)
     if (range ? C.general.playRange : C.general.revealRender) range ? api.play(r.out) : api.reveal(r.out)
   } catch (e) { fail(e) }
 }

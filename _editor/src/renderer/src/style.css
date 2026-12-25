@@ -131,7 +131,7 @@ main:has(.safe) .edgeWarning { display:inline }
 .insp {
   display:grid; grid-auto-flow:column; grid-template-rows:repeat(2,28px);
   grid-auto-columns:max-content; gap:4px 14px; align-items:center; align-content:center;
-  flex:0 0 76px; padding:5px 12px; font-size:12px; background:#29292a; overflow:auto;
+  flex:0 0 76px; padding:0 12px; font-size:12px; background:#29292a; overflow:auto;
   border-bottom:1px solid var(--ln);
 }
 .ihead,.insp>.capinput,.insp>.mute,.insp>.row:only-of-type { grid-row:span 2 }
@@ -366,3 +366,11 @@ main.img>.transport,main.img .edgeWarning,footer.img>.tools:not(.itools),footer.
 .setup .page { flex:1 } .setup .foot { flex-direction:row; align-items:center; gap:8px; padding:12px 20px; border-top:1px solid var(--ln); background:none }
 .setup .foot .state { white-space:normal } .setup label.line { padding:8px 0 } [data-pack] + [data-pack] { margin-top:12px }
 .say { margin:10px 0; line-height:1.6; word-break:keep-all }
+
+/* 글꼴·효과·소스 추가 */
+select.fonts { max-width:170px } .insp select.fonts { height:26px; padding:2px 4px }
+.strength { flex-wrap:nowrap } .strength input[type=color] { width:30px; height:22px; padding:1px }
+.mine input { width:130px; height:26px }
+.lib { position:relative } .lib.over { outline:2px dashed var(--ac); outline-offset:-3px }
+.lib .row { position:relative } .lib .menu { top:34px; left:8px; right:8px; min-width:0; max-width:none } .lib .row .menu button { padding:8px 12px }
+.prefs .line.item { margin-top:6px } .prefs .line.item .what { font-size:14px }

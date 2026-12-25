@@ -47,7 +47,7 @@ compose.json (경로는 json 파일이 있는 폴더 기준):
                      #   (게임 화면 위에 방송 속 캐릭터만 얹을 때 — video_t0 = 그 영상 0초의 소스 시각)
       {"kind": "insert", "src": "사용소스/영상/전환.mp4", "in": 0, "out": 0.6, "gain_db": -5}   # 전환 영상 끼워넣기
     ]
-    "captions": [{"item": 1, "s": 87.4, "e": 89.0, "text": "감사합니다 *강조할 말*", "align": true},
+    "captions": [{"item": 1, "s": 87.4, "e": 89.0, "text": "감사합니다 *강조할 말*", "align": true, "font": "Black Han Sans"},   # font: (선택) 이 자막만 다른 글꼴로
                  {"item": 1, "s": 93, "e": 100, "text": "첫 줄\\N둘째 줄", "pos": [220, 700], "size": 64,
                   "fade_out": 0.15},   # pos 자막: fade_out = 끝에서 서서히 사라지는 시간(초). 클립 끝 fade_out 과 같은 값이면 영상과 같이 사라진다
                  {"item": 5, "s": 220.5, "e": 221.7, "text": "흔들리는 말~", "shake": true}]   # shake=흔들리는 자막 (shake_amp=px)
@@ -167,6 +167,18 @@ def char_advances(text, font_family, size):
         return [size * (0.3 if ch.isspace() else 0.95) for ch in text]
 
 
+def font_shape(name, text):
+    """자막에 따로 고른 글꼴 → (글자마다 em 폭, 글자 높이(\\fs)와 em 의 비율). libass 는 OS/2 의 win 높이를 \\fs 에 맞춘다."""
+    try:
+        from fontTools.ttLib import TTFont
+        font = TTFont(str(A.find_font(name)))
+        cmap, hmtx, em, os2 = font.getBestCmap(), font["hmtx"], font["head"].unitsPerEm, font["OS/2"]
+        adv = [hmtx[cmap[ord(ch)]][0] / em if ord(ch) in cmap else (0.3 if ch.isspace() else 0.95) for ch in text]
+        return adv, (os2.usWinAscent + os2.usWinDescent) / em or 1.18
+    except Exception:
+        return char_advances(text, name, 1), 1.18
+
+
 def make_bubble(path, text_w):
     """청자 댓글 말풍선 이미지(RGBA): 왼쪽에 직접 그린 고양이 얼굴, 오른쪽에 하얀 둥근 말풍선. 글자는 자막(ASS)으로 얹는다.
     반환: (너비, 높이, 글자 중심 x, 글자 중심 y) — 글자 중심은 이미지 안의 위치."""
@@ -222,6 +234,13 @@ def make_bubble(path, text_w):
     subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-i", "-",
                     str(path)], input=rgba.tobytes(), check=True)
     return w, h, (x0 + xb) / 2 + 4, 52
+
+
+def has_audio(src):
+    """소리가 들어 있는 파일인지. 확인할 수 없으면 있다고 본다"""
+    out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(src)],
+                         capture_output=True, text=True).stdout
+    return "audio" in out or "video" not in out
 
 
 def frame_bubble(src, out_png, width):
@@ -338,12 +357,16 @@ def build_ass(cfg, items, caps, total, bubbles=(), mode="all"):
 
     fit = cfg.get("caption_fit")   # {"width": 950, "height": 236, "max": 200}: 자막마다 이 칸에 가장 크게 들어가는 글자 크기·줄바꿈을 정한다
 
+    def measure(c):   # 폭을 잴 글꼴: 자막마다 고른 것 → 작업 전체에 고른 것 → 기본(없음)
+        return c.get("font") or (f["caption"] if f["caption"] != A.FONTS["caption"] else None)
+
     def fit_caption(c):
         """한 줄 / 가운데에서 둘로 나눈 두 줄 중 더 크게 들어가는 쪽을 골라 (글자 크기, 줄바꿈한 text) 를 돌려준다.
         \\N 으로 직접 나눈 자막은 그대로 두고 크기만 정한다. 두 줄은 한 줄보다 15% 이상 클 때만 고른다."""
         raw = c["text"]
         plain = raw.replace("*", "")
-        em = lambda line: sum(char_advances(line, f["caption"], 1000)) / 1000   # 글자 폭 (em 단위)
+        em = lambda line: (sum(char_advances(line, f["caption"], 1000)) / 1000 if not measure(c)   # 글자 폭 (em 단위)
+                           else (lambda adv, k: sum(adv) * 1.18 / k)(*font_shape(measure(c), line)))
         # \fs 는 글자 높이(1.18em)라 실제 글자 폭 = em폭 × fs/1.18, 줄 높이 = fs  (fit 의 width·height 는 실제 화면 px)
         size_of = lambda rows: min(fit["width"] * 1.18 / max(em(r) for r in rows),
                                    fit["height"] / len(rows), fit.get("max", 200))
@@ -373,7 +396,11 @@ def build_ass(cfg, items, caps, total, bubbles=(), mode="all"):
             cx, top = W // 2, caption_y
         glyphs, k = [], 0
         for r, row in enumerate(rows):
-            adv = char_advances(row, f["caption"], em_px)
+            if measure(c):
+                adv, k_em = font_shape(measure(c), row)
+                adv = [a * size_px / k_em for a in adv]
+            else:
+                adv = char_advances(row, f["caption"], em_px)
             x = cx - sum(adv) / 2
             for i, ch in enumerate(row):
                 mid, x = x + adv[i] / 2, x + adv[i]
@@ -403,7 +430,9 @@ def build_ass(cfg, items, caps, total, bubbles=(), mode="all"):
         return [(1, f"\\c&H{bgr(fill)}&\\3c&H{bgr(outer)}&\\bord{w_in + w_out:.1f}"),
                 (2, f"\\c&H{bgr(fill)}&\\3c&H{bgr(white)}&\\bord{w_in:.1f}\\shad0")]
 
+    starts = []   # 자막마다 만든 줄이 시작하는 자리 (글꼴을 따로 고른 자막은 아래에서 스타일만 바꾼다)
     for c in caps:
+        starts.append(len(lines))
         if (mode == "main" and c.get("warp")) or (mode == "warp" and not c.get("warp")):
             continue
         if c.get("jump") and min(j["t"] for j in c["jump"]) - 0.1 < c["s"]:   # 점프가 자막보다 먼저면 자막을 점프 0.1초 전에 띄운다
@@ -609,6 +638,17 @@ def build_ass(cfg, items, caps, total, bubbles=(), mode="all"):
                 lines.append(f"Dialogue: {lay},{A.ass_time(c['s'])},{A.ass_time(e_end)},Caption,,0,0,0,,{{{tags}{extra}}}{body}")
             continue
         lines.append(f"Dialogue: 1,{A.ass_time(c['s'])},{A.ass_time(e_end)},Caption,,0,0,0,,{{{tags}}}{body}")
+    own = {}
+    for c, a, b in zip(caps, starts, starts[1:] + [len(lines)]):
+        if not c.get("font") or a == b:
+            continue
+        name = str(c["font"]).replace(",", " ").replace("\n", " ")
+        style = own.setdefault(name, f"Caption{len(own) + 1}")
+        for i in range(a, b):   # 빈 글자 채우기(Black Han Sans)는 기본 글꼴에만 필요하다
+            lines[i] = lines[i].replace(",Caption,", f",{style},", 1).replace("{\\fnBlack Han Sans}", "").replace("{\\fn}", "")
+    base_style = next(h for h in head if h.startswith("Style: Caption,"))
+    at = head.index(base_style) + 1
+    head[at:at] = [base_style.replace(f"Style: Caption,{f['caption']},", f"Style: {style},{name},", 1) for name, style in own.items()]
     # 길이 0 (시작 = 끝) 인 줄은 버린다 — 흔들림 조각 끝에서 생기는데, 이게 하나라도 있으면 libass(ffmpeg subtitles)가
     # 영상 맨 앞(0초) 자막을 통째로 안 그린다
     lines = [l for l in lines if not (l.startswith("Dialogue:") and l.split(",")[1] == l.split(",")[2])]
@@ -710,7 +750,7 @@ def make_warp_layer(cfg, items, caps, total, bubbles, base, stem, fps, size):
     m = re.sub(r"\\3c&H[0-9A-Fa-f]{6}&", lambda _: "\\3c&HFFFFFF&", m)
     out_lines = []
     for ln in m.split("\n"):   # 알파 레이어: 글자·테두리·그림자 전부 흰색 (그림자는 반투명)
-        if ln.startswith("Style: Caption,"):
+        if ln.startswith("Style: Caption"):
             f = ln.split(",")
             f[5], f[6] = "&H00FFFFFF", "&H80FFFFFF"
             ln = ",".join(f)
@@ -939,7 +979,8 @@ def render(cfg, base, stem, part=None, progress=None):
         graph.append(f"[{cur}]{','.join(vf)}[v{i}]")
         fo_a = it.get("afade_out", 0.03)
         lead_ms = round(lead * 1000)
-        graph.append(f"[{vi}:a]asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+        sound = f"[{vi}:a]" if has_audio(it["path"]) else f"anullsrc=r=48000:cl=stereo,atrim=duration={d:.4f},"   # 소리 없는 영상은 무음으로 채운다
+        graph.append(f"{sound}asetpts=PTS-STARTPTS,aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
                      f"volume={it.get('gain_db', 0)}dB,afade=t=in:d={it.get('afade_in', 0.03)},afade=t=out:st={max(d - fo_a, 0):.4f}:d={fo_a}"
                      + (f",adelay={lead_ms}|{lead_ms}" if lead else "") + (f",apad=pad_dur={it['tail']:.3f}" if it["tail"] else "") + f"[a{i}]")
     n = len(items)
@@ -986,6 +1027,7 @@ def render(cfg, base, stem, part=None, progress=None):
         t_out = sx["at"] if "at" in sx else out_time(items, sx.get("item", 0), sx["t"])
         shots.append((sx["src"], round(t_out * 1000), sx.get("gain_db", 0), sx.get("from", 0), sx.get("dur", 0)))   # dur: 이만큼(초)만 재생하고 0.05초 페이드로 멈춤 (BGM 을 중간에 끊을 때)
     shots = [(*s, 1) for s in shots] + [(fx["src"], round(fx["at"] * 1000), fx.get("gain_db", 0), 0, 0, fx.get("speed", 1)) for fx in vfx_list if fx.get("audio", True)]   # "audio": false → 소리 없는 효과 영상(소리 스트림이 없으면 섞기에서 뺀다)   # vfx 영상 안의 소리도 그 시각에 섞는다 (마지막 값 = 배속)
+    shots = [s for s in shots if has_audio(base / s[0])]
     if shots:
         labels = []
         for k, (src, ms, gain, frm, dur, tempo) in enumerate(shots):

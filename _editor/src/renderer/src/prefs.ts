@@ -5,7 +5,7 @@ import { fill, type AiSet, type EDIT, type GENERAL, type Settings } from '../../
 import { api } from './api'
 import { fail } from './store'
 
-export type Tab = 'ai' | 'paths' | 'edit' | 'general'
+export type Tab = 'ai' | 'paths' | 'edit' | 'general' | 'extra'
 interface Prefs extends Settings { ready: boolean; tab: Tab | null }
 export let C: Prefs = { ...fill({}, []), ready: false, tab: null }
 const subs = new Set<() => void>()

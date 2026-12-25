@@ -1,0 +1,18 @@
+import { expect, it } from 'vitest'
+import { cleanLook, lookOf, readEffect, wear, wears } from '../src/core/effects'
+const cap = { _id: 'a', item: 0, s: 1, e: 2, pos: [1, 2], text: '하나\\N둘' }
+it('효과만 저장하고 글·시각·자리는 건드리지 않는다', () => {
+  const look = lookOf({ ...cap, shake: true, shake_amp: 20, font: 'Jua Regular', size: 90 })
+  expect(look).toEqual({ shake: true, shake_amp: 20, font: 'Jua Regular', size: 90 })
+  const c = { ...cap, wave: true, ...wear({ ...cap, wave: true }, look) }
+  expect(c).toMatchObject({ s: 1, e: 2, pos: [1, 2], text: '하나\\N둘', shake: true }); expect(c.wave).toBeUndefined(); expect(wears(c, look)).toBe(true)
+})
+it('노랑은 글에 씌우고 벗긴다. 일부만 노란 글은 그대로 둔다', () => {
+  const y = wear(cap, { yellow: true }); expect(y.text).toBe('*하나*\\N*둘*'); expect(lookOf({ ...cap, ...y })).toEqual({ yellow: true })
+  expect(wear({ ...cap, ...y }, { pop: true }).text).toBe('하나\\N둘'); expect(wear({ text: '가 *나*' }, { pop: true }).text).toBe('가 *나*')
+})
+it('남이 준 파일의 이상한 값은 버리거나 범위 안으로 맞춘다', () => {
+  expect(cleanLook({ shake: true, shake_step: 0, wave_period: 0, boil_hold: -1, text: 'x', src: '../a', size: 'big', ring: { fill: 'zz', ring: 'FF0000', outer: '1' } }))
+    .toEqual({ shake: true, shake_step: 0.02, wave_period: 0.1, boil_hold: 0.03, ring: { ring: 'FF0000' } })
+  for (const bad of [null, {}, { name: 'x' }, { name: 'x', look: { a: 1 } }, { look: { pop: true } }]) expect(() => readEffect(bad)).toThrow()
+})

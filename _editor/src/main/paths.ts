@@ -1,4 +1,5 @@
-import { existsSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, readdirSync, statSync } from 'node:fs'
+import { cp } from 'node:fs/promises'
 import { delimiter, join, resolve } from 'node:path'
 import { app } from 'electron'
 import type { PathKey } from '../core/settings'
@@ -27,8 +28,16 @@ export function applyPaths(p: Paths, start = false) {
     ROOT = r.root
     const own = join(ROOT, '_venv', 'Scripts', 'python.exe'), fonts = join(ROOT, '_fonts')
     OWN = existsSync(own); PYTHON = OWN ? own : join(KIT, 'python', 'python.exe'); FONTS = existsSync(fonts) ? fonts : join(KIT, 'fonts')
+    if (!OWN && FONTS === fonts) for (const f of readdirSync(join(KIT, 'fonts'))) if (!existsSync(join(fonts, f))) try { copyFileSync(join(KIT, 'fonts', f), join(fonts, f)) } catch { /* 새 버전에 더해진 글꼴. 못 옮겨도 켜지게 한다 */ }
   }
   CHANNEL = r.channel; WORKS = r.works; SOURCES = r.sources; RULES = r.rules
+}
+export const fontFiles = () => readdirSync(FONTS).filter(f => /\.(ttf|otf)$/i.test(f)).map(f => join(FONTS, f))
+/** 글꼴을 더할 수 있는 폴더. 설치 폴더 안의 글꼴은 업데이트하면 바뀌므로, 처음 더할 때 큰 파일 폴더로 옮겨 쓴다. */
+export async function ownFonts() {
+  const dir = join(ROOT, '_fonts')
+  if (FONTS !== dir) { await cp(FONTS, dir, { recursive: true }); FONTS = dir }
+  return dir
 }
 /** 같이 든 ffmpeg 를 먼저 찾게 한다. 직접 만든 도구를 쓰면 원래 PATH 그대로. */
 export function kitEnv(env: NodeJS.ProcessEnv = process.env) {

@@ -1,11 +1,9 @@
 // 이미지 한 장 그리기. 화면 미리보기와 저장이 이 함수 하나를 쓴다.
 import { cropOf, type Doc, imageHeight, type Layer, runs } from '../../core/image'
-import { api, fileName, join, mediaUrl } from './api'
+import { fileName, join, mediaUrl } from './api'
+import { lookFonts } from './extras'
 
-export const FONTS: [string, string][] = [['Cafe24Ssurround', '카페24 써라운드'], ['BlackHanSans-Regular', '검은고딕'], ['Jalnan2TTF', '여기어때 잘난체'], ['BagelFatOne-Regular', '베이글 팻'], ['DoHyeon-Regular', '도현'], ['Jua-Regular', '주아'],
-  ['Pretendard-Black', '프리텐다드 블랙'], ['Pretendard-ExtraBold', '프리텐다드 엑스트라볼드'], ['Pretendard-Bold', '프리텐다드 볼드'], ['Pretendard-SemiBold', '프리텐다드 세미볼드'], ['Gaegu-Bold', '개구'], ['GamjaFlower-Regular', '감자꽃']]
-let fonts: Promise<unknown> | null = null
-export const loadFonts = () => fonts ??= api.fonts().then((l: string[]) => Promise.all(l.map(async f => { document.fonts.add(await new FontFace(fileName(f).replace(/\.\w+$/, ''), `url("${mediaUrl(f)}")`).load()) }))).catch(e => { fonts = null; throw e })
+export const loadFonts = lookFonts
 
 const imgs = new Map<string, HTMLImageElement | 'wait' | 'none'>()
 let ready: () => void = () => {}

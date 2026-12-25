@@ -6,9 +6,10 @@ import { app, nativeTheme, BrowserWindow, dialog, ipcMain, protocol, shell } fro
 import { runTurn, stopAi } from './ai'
 import { aiStatus, openAiWindow } from './ais'
 import { serveMedia } from './media'
-import { APP, applyPaths, CHANNEL, checkPath, FONTS, moveLibrary, resolvePaths, ROOT, WORKS } from './paths'
+import { APP, applyPaths, CHANNEL, checkPath, fontFiles, moveLibrary, resolvePaths, ROOT, WORKS } from './paths'
 import type { AiId } from '../core/ai'
 import type { Pack, PathKey } from '../core/settings'
+import * as X from './extras'
 import { dropPack, packArgs, packs } from './packs'
 import * as P from './project'
 import * as W from './worker'
@@ -30,11 +31,11 @@ const api: Record<string, (...a: any[]) => any> = {
   version: P.saveVersion, bring: P.bring, fresh: P.fresh, list: P.listFolder, settings: P.getSettings, setSettings: P.setSettings,
   exists: (p: string) => existsSync(p),
   isDir: (p: string) => existsSync(p) && statSync(p).isDirectory(),
-  pick: async (what: 'file' | 'files' | 'folder' | 'project' | 'image' | 'exe' | 'text') => {
+  pick: async (what: 'file' | 'files' | 'folder' | 'project' | 'image' | 'exe' | 'text' | 'font' | 'effect' | 'source') => {
     const r = await dialog.showOpenDialog(win, {
       defaultPath: what === 'project' ? WORKS : what === 'exe' ? process.env.USERPROFILE : CHANNEL,
-      properties: what === 'folder' ? ['openDirectory'] : what === 'files' || what === 'image' ? ['openFile', 'multiSelections'] : ['openFile'],
-      filters: what === 'exe' ? [{ name: '실행 파일', extensions: ['exe', 'cmd', 'js'] }] : what === 'text' ? [{ name: '글 파일', extensions: ['md', 'txt'] }] : what === 'project' ? [{ name: '편집 파일', extensions: ['json'] }] : what === 'files' ? [] : what === 'image' ? [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] : what === 'file' ? [{ name: '영상', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] : [],
+      properties: what === 'folder' ? ['openDirectory'] : ['files', 'image', 'font', 'effect', 'source'].includes(what) ? ['openFile', 'multiSelections'] : ['openFile'],
+      filters: what === 'font' ? [{ name: '글꼴', extensions: ['ttf', 'otf'] }] : what === 'effect' ? [{ name: '효과', extensions: ['mp4', 'mov', 'webm', 'mkv', 'm4v', 'json'] }] : what === 'source' ? [{ name: '소스', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif', 'mp4', 'mov', 'webm', 'mkv', 'm4v', 'mp3', 'wav', 'm4a', 'ogg'] }] : what === 'exe' ? [{ name: '실행 파일', extensions: ['exe', 'cmd', 'js'] }] : what === 'text' ? [{ name: '글 파일', extensions: ['md', 'txt'] }] : what === 'project' ? [{ name: '편집 파일', extensions: ['json'] }] : what === 'files' ? [] : what === 'image' ? [{ name: '이미지', extensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'] }] : what === 'file' ? [{ name: '영상', extensions: ['mp4', 'mov', 'mkv', 'webm', 'm4v'] }] : [],
     })
     return r.filePaths
   },
@@ -77,7 +78,9 @@ const api: Record<string, (...a: any[]) => any> = {
   createImage: async (base: string, size: [number, number]) => { const f = await P.freshImage(base); await P.writeJson(f, { size, bg: '#000000', layers: [] }); return f },
   openImage: async (f: string) => { const doc = await P.readJson(f); mark(f); return doc },
   bytes: async (base: string, folder: string, name: string, bytes: Uint8Array, over = false) => { const f = over ? join(base, folder, name) : await P.fresh(base, folder, name); await mkdir(dirname(f), { recursive: true }); await writeFile(f, bytes); return f },
-  fonts: () => ['BagelFatOne-Regular.ttf', 'BlackHanSans-Regular.ttf', 'Cafe24Ssurround.ttf', 'DoHyeon-Regular.ttf', 'Gaegu-Bold.ttf', 'GamjaFlower-Regular.ttf', 'Jalnan2TTF.ttf', 'Jua-Regular.ttf', 'Pretendard-Black.otf', 'Pretendard-Bold.otf', 'Pretendard-ExtraBold.otf', 'Pretendard-SemiBold.otf'].map(f => join(FONTS, f)).filter(existsSync),
+  fonts: fontFiles, fontList: X.fontList, dropFont: X.dropFont,
+  effects: X.effects, saveEffect: X.saveEffect, dropEffect: X.dropEffect, effectOut: X.effectOut, effectDir: async () => X.effectDir(),
+  addFiles: X.addFiles, openDir: async (p: string) => { if (p === X.effectDir()) await mkdir(p, { recursive: true }); if (existsSync(p) && statSync(p).isDirectory()) return shell.openPath(p) },
   reveal: (p: string) => shell.showItemInFolder(p),
   play: (p: string) => { if (/\.(mp4|mov|webm|mkv)$/i.test(p)) return shell.openPath(p) },
   log: () => shell.openPath(W.logFile()),

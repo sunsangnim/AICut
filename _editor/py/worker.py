@@ -7,6 +7,7 @@
 시각 계산과 자막 모양은 전부 기존 엔진(_tools/compose_short.py, auto_short.py)의 함수를 부른다.
 """
 import contextlib
+import gc
 import hashlib
 import json
 import os
@@ -196,6 +197,37 @@ def frag(src):
     return f if f.ok else None
 
 
+def font_info(path):
+    """글꼴 파일 → 자막에 쓸 이름(name), 화면에 보일 이름(label). 이름이 없거나 글자표가 없으면 오류."""
+    with _ttlib.TTFont.__wrapped__(str(path), lazy=True) as t:
+        names = [(k, lang, n) for k, lang, n in A.font_names(t) if n and "," not in n]
+        if not t.getBestCmap() or not {"glyf", "CFF ", "CFF2"} & set(t.keys()):
+            raise ValueError("글자가 없는 글꼴")
+    pick = lambda *want: next(n for kinds, langs in want for k, lang, n in names if k in kinds and (not langs or lang in langs))
+    name = pick(((4,), (0x409,)), ((4,), ()), ((6,), ()), ((1,), ()))
+    korean = [n for k, lang, n in names if k in (4, 1) and lang == 0x412 and any("가" <= c <= "힣" for c in n)]
+    return {"file": str(path), "name": name, "label": korean[0] if korean else name, "names": sorted({n for _, _, n in names})}
+
+
+def cmd_font(q):
+    return font_info(q["src"])
+
+
+def cmd_fonts(q):
+    """글꼴 폴더의 목록. 글꼴이 늘거나 줄었을 수 있으니 기억해 둔 폭도 지운다."""
+    A.FONT_DIR = Path(q["dir"])
+    A._FONT_FILES.clear()
+    C.char_advances.cache_clear()
+    _ttlib.TTFont.cache_clear()
+    gc.collect()   # 열어 둔 글꼴 파일을 놓아야 지울 수 있다
+    out = []
+    for f in sorted(A.FONT_DIR.iterdir()):
+        if f.suffix.lower() in (".ttf", ".otf"):
+            with contextlib.suppress(Exception):
+                out.append(font_info(f))
+    return out
+
+
 def cmd_probe(q):
     f = frag(q["src"])
     if f:
@@ -289,6 +321,35 @@ def job_proxy(q):
         ["-c:v", "libvpx-vp9", "-pix_fmt", "yuv420p", "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1", "-b:v", "6M", "-c:a", "libopus"]), tmp)
     tmp.replace(out)
     return {"out": str(out)}
+
+
+def job_effect(q):
+    """효과 영상을 배경이 투명한 .mov 로. 이미 투명하면 그대로 옮기고, 배경색은 첫 장면 네 모서리로 알아본다."""
+    src, out, info = Path(q["src"]), Path(q["out"]), ffprobe(q["src"])
+    if not info["w"]:
+        raise RuntimeError("영상 파일이 아니에요")
+    if info["pix"] and "a" in info["pix"].replace("gray", ""):
+        mode, graph = "alpha", "[0:v]format=yuva444p10le[o]"
+    else:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(src), "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], capture_output=True, check=True).stdout
+        im = np.frombuffer(raw, np.uint8).reshape(-1, info["w"], 3) if len(raw) == info["w"] * info["h"] * 3 else np.frombuffer(raw, np.uint8).reshape(-1, info["h"], 3)   # 세워 찍은 영상
+        p = min(32, im.shape[0] // 4, im.shape[1] // 4)
+        r, g, b = (int(np.median([c[..., k] for c in (im[:p, :p], im[:p, -p:], im[-p:, :p], im[-p:, -p:])])) for k in range(3))
+        mode = "black" if max(r, g, b) < 50 else "green" if g > max(r, b) + 30 else "blue" if b > max(r, g) + 30 else None
+        if not mode:
+            raise RuntimeError("배경색을 알아보지 못했어요. 배경이 초록, 파랑, 검정이거나 투명한 영상을 넣어 주세요")
+        if mode == "black":   # 가장 밝은 값을 투명도로 쓰고 색은 그만큼 되돌려 가장자리가 어둡지 않게
+            graph = ("[0:v]format=gbrp,split=2[a][b];[a]extractplanes=r+g+b[r][g][bl];[r][g]blend=all_mode=lighten[rg];[rg][bl]blend=all_mode=lighten[mx];"
+                     "[mx]curves=all='0/0 0.05/0 1/1'[al];[b]format=gbrap[b2];[b2][al]alphamerge,unpremultiply=inplace=1,format=yuva444p10le[o]")
+        else:
+            graph = f"[0:v]chromakey=color=0x{r:02X}{g:02X}{b:02X}:similarity=0.18:blend=0.08,despill=type={mode},format=yuva444p10le[o]"
+    part = out.with_name("_" + out.name)
+    try:
+        ff("-i", src, "-filter_complex", graph, "-map", "[o]", "-map", "0:a:0?", "-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-c:a", "pcm_s16le", part)
+        part.replace(out)
+    finally:
+        part.unlink(missing_ok=True)
+    return {"out": str(out), "mode": mode}
 
 
 def job_gif(q):

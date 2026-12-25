@@ -2,6 +2,8 @@ import { Icon } from './Icon'
 import { useEffect, useState } from 'react'
 import { fileName } from './api'
 import { addCaption, addSfx, relink, remove } from './actions'
+import { type Look, limit, lookOf, wear, wears } from '../../core/effects'
+import { DEFAULT, FontSelect, lookEffects, saveEffect, useExtras } from './extras'
 import { player } from './player'
 import { CapInput } from './Preview'
 import { capTimes, commit, find, patch, placed, S, set, srcAt, useStore } from './store'
@@ -13,6 +15,27 @@ export function Num({ label, v, on, step = 0.1, unit }: { label: string; v: numb
   return <label className="num"><span>{label}</span><input type="number" step={step} value={t} onChange={e => setT(e.target.value)} onBlur={go} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') go(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); on(round((v ?? 0) + (e.key === 'ArrowUp' ? step : -step), 3)) } }} />{unit}</label>
 }
 const FX: [string, string, any][] = [['톡 커짐', 'pop', true], ['흔들림', 'shake', true], ['뒤틀기', 'warp', true], ['파랑 테두리', 'ring', true], ['꼬물꼬물', '꼬물꼬물', true], ['웨이브', 'wave', true]]
+
+const RINGS = [['글자', 'fill', '3B6EA9'], ['테두리', 'ring', 'FFFFFF']] as const
+/** 켜 둔 효과의 세기와 속도 */
+function Strength({ x, up }: { x: any; up: (c: any) => void }) {
+  const num = (label: string, k: string, was: number, step: number, by = 1, unit = '') => <Num key={k} label={label} v={round((x[k] ?? was) * by, 3)} step={step} unit={unit} on={v => up({ [k]: limit(k, v / by) })} />, flag = (n: string, k: string) => <button className={x[k] ? 'on' : ''} onClick={() => up({ [k]: x[k] ? undefined : true })}>{n}</button>
+  const kind = x.wave ? 'wave' : x['꼬물꼬물'] || x.boil ? 'boil' : x.shake ? 'shake' : ''
+  if (!kind && !x.ring) return null
+  return <div className="row strength">{kind === 'shake' && <>{num('세기', 'shake_amp', 8, 1)}{num('간격', 'shake_step', x.shake_smooth ? 0.3 : 0.05, 0.05, 1, '초')}{flag('부드럽게', 'shake_smooth')}{flag('글자마다', 'shake_letters')}</>}
+    {kind === 'boil' && <>{num('세기', 'boil_amp', 0.02, 0.5, 100)}{num('간격', 'boil_hold', 0.2, 0.05, 1, '초')}{num('기울기', 'boil_rot', 1, 0.5)}</>}
+    {kind === 'wave' && <>{num('높이', 'wave_amp', 16, 2)}{num('한 번 출렁', 'wave_period', 0.5, 0.1, 1, '초')}{num('기울기', 'wave_rot', 0, 1)}</>}
+    {x.ring && RINGS.map(([n, k, was]) => <label key={k} className="num"><span>{n}</span><input type="color" value={'#' + (x.ring[k] ?? was)} onChange={e => up({ ring: { ...(typeof x.ring === 'object' ? x.ring : {}), [k]: e.target.value.slice(1).toUpperCase() } })} /></label>)}</div>
+}
+/** 내 효과: 저장해 둔 모습을 한 번에 씌운다 */
+function Mine({ x, up }: { x: any; up: (c: any, warp?: boolean) => void }) {
+  const { effects } = useExtras(), [name, setName] = useState<string | null>(null), look = lookOf(x), any = Object.keys(look).length > 0
+  useEffect(() => { lookEffects().catch(() => {}) }, [])
+  const put = (l: Look) => up(wear(x, l), l.warp), save = async () => { if (name?.trim() && await saveEffect({ name: name.trim(), look })) setName(null) }
+  return <div className="row mine">{name === null ? <button disabled={!any} title={any ? '지금 이 자막의 효과, 글꼴, 크기를 저장해요' : '먼저 이 자막에 효과나 글꼴을 골라 주세요'} onClick={() => setName('')}><Icon name="plus" size={13} />내 효과로 저장</button>
+    : <><input autoFocus aria-label="효과 이름" placeholder="효과 이름" maxLength={40} value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.nativeEvent.isComposing) save(); if (e.key === 'Escape') setName(null) }} /><button className="primary" disabled={!name.trim()} onClick={save}>저장</button><button onClick={() => setName(null)}>취소</button></>}
+    {effects.map(e => { const on = wears(x, e.look); return <button key={e.file} className={on ? 'on' : ''} title="내 효과" onClick={() => put(on ? {} : e.look)}>{e.name}</button> })}</div>
+}
 
 export function Inspector() {
   const cfg = useStore(s => s.cfg), sel = useStore(s => s.sel), info = useStore(s => s.info), x = find(cfg, sel)
@@ -30,6 +53,8 @@ export function Inspector() {
       </div>
       <div className="row"><Num label="시작" v={t[0]} on={n => up({ s: srcAt(p, x.item, n) })} /><Num label="끝" v={t[1]} on={n => up({ e: srcAt(p, x.item, n) })} /><Num label="크기" step={2} v={t[2]} on={n => up({ size: n })} />
         {x.pos && <><Num label="가로" step={5} v={x.pos[0]} on={n => up({ pos: [n, x.pos[1]] })} /><Num label="세로" step={5} v={x.pos[1]} on={n => up({ pos: [x.pos[0], n] })} /><button onClick={() => up({ pos: undefined, size: undefined })}>원래 자리로</button></>}</div>
+      <div className="row"><FontSelect v={x.font} none="작업 글꼴" label="이 자막의 글꼴" on={font => up({ font })} /><Strength x={x} up={up} /></div>
+      <Mine x={x} up={(v, warp) => { let c = patch(S.cfg, sel, v); if (warp && !c.warp) c = { ...c, warp: { amount: 3.5, size: 36, fps: 5 } }; commit(c) }} />
     </div>
   }
   if (sel.kind === 'overlays') {
@@ -43,7 +68,7 @@ export function Inspector() {
   if (sel.kind === 'sfx' || sel.kind === 'vfx') return <div className="insp">{head(fileName(x.src))}
     {x._lost && <div className="warn">붙어 있던 장면이 잘려 나갔어요. 새 자리로 끌거나 지워 주세요. <button onClick={() => up({ _lost: undefined })}>이 자리 그대로</button></div>}
     <div className="row"><Num label="시각" step={0.05} v={x.at ?? (p[x.item ?? 0] ? p[x.item ?? 0].off + p[x.item ?? 0].lead + x.t - p[x.item ?? 0].a : 0)} on={v => up({ at: Math.max(v, 0), t: undefined, item: undefined, _lost: undefined })} /><Num label="음량" step={1} v={x.gain_db ?? 0} unit="dB" on={v => up({ gain_db: v })} />
-      {sel.kind === 'sfx' ? <><Num label="길이" v={x.dur} on={v => up({ dur: v > 0 ? v : undefined })} /><Num label="소리 안 시작점" v={x.from ?? 0} on={v => up({ from: v > 0 ? v : undefined })} /></> : <Num label="배속" v={x.speed ?? 1} on={v => up({ speed: v > 0 && v !== 1 ? v : undefined })} />}
+      {sel.kind === 'sfx' ? <><Num label="길이" v={x.dur} on={v => up({ dur: v > 0 ? v : undefined })} /><Num label="소리 안 시작점" v={x.from ?? 0} on={v => up({ from: v > 0 ? v : undefined })} /></> : <Num label="배속" v={x.speed ?? 1} on={v => up({ speed: v > 0 && v !== 1 ? v : undefined })} />}{sel.kind === 'vfx' && <button className={x.fit ? 'on' : ''} title="옆이 잘리지 않게 가로에 맞춰요" onClick={() => up({ fit: x.fit ? undefined : true })}>전체 보이게</button>}
       <button onClick={() => player.seek(x.at ?? player.T)}>여기로 가기</button></div></div>
   if (sel.kind === 'comments') return <div className="insp" key={x._id}>{head('말풍선')}<CapInput s={sel} /><div className="row"><Num label="가로" step={5} v={x.pos[0]} on={v => up({ pos: [v, x.pos[1]] })} /><Num label="세로" step={5} v={x.pos[1]} on={v => up({ pos: [x.pos[0], v] })} /></div></div>
   if (sel.kind === '_stamps') return <Stamp x={x} head={head} />
@@ -66,9 +91,9 @@ function Stamp({ x, head }: { x: any; head: (n: string) => React.ReactNode }) {
 }
 function Title() {
   const cfg = useStore(s => s.cfg), v = (cfg.headline ?? []).join('\n'), [t, setT] = useState(v); useEffect(() => setT(v), [v])
-  if ((cfg.title_band ?? 300) === 0) return <div className="insp"><span className="mute">화면이나 아래 줄에서 항목을 누르면 여기서 고칠 수 있어요</span></div>
+  if ((cfg.title_band ?? 300) === 0) return <div className="insp"><span className="mute">화면이나 아래 줄에서 항목을 누르면 여기서 고칠 수 있어요</span><label className="num"><span>자막 글꼴</span><FontSelect label="자막 글꼴" v={cfg.fonts?.caption ?? DEFAULT} on={f => f && commit({ ...S.cfg, fonts: { ...cfg.fonts, caption: f } })} /></label></div>
   const go = () => { if (t !== v) commit({ ...S.cfg, headline: t.trim() ? t.split('\n') : undefined } as any) }
   return <div className="insp"><div className="ihead"><b>제목</b><span className="mute">*별표*로 감싸면 노란색이에요</span></div>
     <textarea aria-label="제목" className="capinput" rows={Math.max(t.split('\n').length, 1)} value={t} placeholder="위 검은 띠에 들어갈 제목" onChange={e => setT(e.target.value)} onBlur={go} onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); go() } }} />
-    <div className="row"><Num label="크기" step={2} v={cfg.title_size ?? 104} on={n => commit({ ...S.cfg, title_size: n })} /><Num label="자막 크기" step={2} v={cfg.caption_size ?? 84} on={n => commit({ ...S.cfg, caption_size: n, ...(cfg.caption_fit ? { caption_fit: { ...cfg.caption_fit, max: n } } : {}) })} /></div></div>
+    <div className="row"><Num label="크기" step={2} v={cfg.title_size ?? 104} on={n => commit({ ...S.cfg, title_size: n })} /><FontSelect label="제목 글꼴" v={cfg.fonts?.title ?? DEFAULT} on={f => f && commit({ ...S.cfg, fonts: { ...cfg.fonts, title: f } })} /><Num label="자막 크기" step={2} v={cfg.caption_size ?? 84} on={n => commit({ ...S.cfg, caption_size: n, ...(cfg.caption_fit ? { caption_fit: { ...cfg.caption_fit, max: n } } : {}) })} /><FontSelect label="자막 글꼴" v={cfg.fonts?.caption ?? DEFAULT} on={f => f && commit({ ...S.cfg, fonts: { ...cfg.fonts, caption: f } })} /></div></div>
 }

@@ -31,13 +31,15 @@ export async function createProject(name: string, wide: boolean) {
   const base = join(WORKS, `${day} ${n} ${wide ? '롱폼' : '쇼츠'}`, n)
   if (existsSync(base)) throw new Error('같은 이름의 작업이 이미 있어요')
   for (const x of ['source', '사용소스', 'render']) await mkdir(join(base, x), { recursive: true })
-  const { edit } = await getSettings(), look = { caption_size: edit.captionSize, caption_outline: edit.captionOutline, caption_fade_out: edit.captionFade }
+  const { edit } = await getSettings(), look = { caption_size: edit.captionSize, caption_outline: edit.captionOutline, caption_fade_out: edit.captionFade, ...(edit.font ? { fonts: { title: edit.font, caption: edit.font } } : {}) }
   const cfg = wide ? { size: [1920, 1080], fps: 60, title_band: 0, ...look, caption_bottom: 1000, items: [], captions: [], sfx: [] }
     : { fps: 60, title_band: 342, video_h: 1236, ...look, caption_y: 1540, caption_bottom: 1468, title_center: true, title_dy: 6, title_size: 100, items: [], captions: [], sfx: [] }
   const spec = join(base, `${n}.compose.json`)
   await writeJson(spec, cfg)
   return openProject(spec)
 }
+/** 내용이 같은 파일인지 (아주 큰 파일은 크기만 본다) */
+export const same = async (a: string, b: string) => statSync(a).size === statSync(b).size && (statSync(a).size > 5e8 || await hash(a) === await hash(b))
 const hash = async (p: string) => createHash('sha1').update(await readFile(p)).digest('hex')
 /** 쓴 소스를 작업 폴더로 복사하고 compose 에 적을 상대 경로를 준다. 이미 그 안에 있으면 그대로. */
 export async function bring(base: string, src: string, folder: string) {
@@ -48,7 +50,7 @@ export async function bring(base: string, src: string, folder: string) {
   for (let k = 1; ; k++) {
     const to = join(dir, k > 1 ? `${name}_${k}${ext}` : name + ext)
     if (existsSync(to)) {
-      if (statSync(to).size === statSync(src).size && (statSync(src).size > 5e8 || await hash(to) === await hash(src))) return slash(relative(base, to))
+      if (await same(src, to)) return slash(relative(base, to))
       continue
     }
     await copyFile(src, to); return slash(relative(base, to))

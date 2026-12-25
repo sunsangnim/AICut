@@ -64,6 +64,34 @@ SFX = {   # 저작권 걱정 없게 ffmpeg로 합성한 기본 효과음. 같은
 }
 
 
+_FONT_FILES = {}
+
+
+def font_names(font):
+    """글꼴 파일 안에 적힌 이름들 → [(이름 종류, 언어, 이름)]. 4 = 전체 이름, 1 = 묶음 이름, 6 = 영문 이름."""
+    return [(r.nameID, r.langID, r.toUnicode().strip()) for r in font["name"].names if r.platformID == 3 and r.nameID in (1, 4, 6)]
+
+
+def find_font(name):
+    """글꼴 이름 → 파일 (없으면 None). 전체 이름이 맞는 파일을 먼저 고른다."""
+    from fontTools.ttLib import TTFont
+    if FONT_DIR not in _FONT_FILES:
+        found = {}
+        for f in sorted(FONT_DIR.iterdir()) if FONT_DIR.is_dir() else ():
+            if f.suffix.lower() in (".ttf", ".otf"):
+                try:
+                    with TTFont(str(f), lazy=True) as t:
+                        for kind, _, n in font_names(t):
+                            old = found.get(n.lower())
+                            if not old or kind != 1 and old[0] == 1:
+                                found[n.lower()] = kind, f
+                except Exception:
+                    pass   # 못 읽는 글꼴은 없는 것으로 친다
+        _FONT_FILES[FONT_DIR] = found
+    hit = _FONT_FILES[FONT_DIR].get(name.lower())
+    return hit and hit[1]
+
+
 def filter_arg(text):
     """ffmpeg 필터 안에 넣을 파일 이름. 쉼표·따옴표·대괄호·드라이브 콜론이 필터 문법으로 읽히지 않게 한다 (없으면 그대로)."""
     return re.sub(r"([\\'\[\],;])", r"\\\1", re.sub(r"([\\':])", r"\\\1", str(text)))

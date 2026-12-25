@@ -3,12 +3,13 @@ import { AIS, type AiId } from '../../core/ai'
 import { EDIT, type PathKey } from '../../core/settings'
 import { AiIcon } from './AiIcon'
 import { api } from './api'
+import { ExtraSettings, FontSelect } from './extras'
 import { Icon } from './Icon'
 import { PackRow } from './packs'
 import { loadPrefs, openSettings, setAi, setEdit, setGeneral, type Tab, usePrefs } from './prefs'
 import { fail, save, toast } from './store'
 
-const TABS: [Tab, string, 'link' | 'folder' | 'caption' | 'gear'][] = [['general', '일반', 'gear'], ['ai', 'AI 연결', 'link'], ['edit', '편집 기본값', 'caption'], ['paths', '경로', 'folder']]
+const TABS: [Tab, string, 'link' | 'folder' | 'caption' | 'gear' | 'library'][] = [['general', '일반', 'gear'], ['ai', 'AI 연결', 'link'], ['edit', '편집 기본값', 'caption'], ['paths', '경로', 'folder'], ['extra', '글꼴·효과', 'library']]
 export function Settings() {
   const tab = usePrefs(s => s.tab)!, box = useRef<HTMLDivElement>(null), close = () => openSettings(null)
   useEffect(() => {
@@ -19,7 +20,7 @@ export function Settings() {
   return <div className="modal"><div className="prefs" role="dialog" aria-label="설정" tabIndex={-1} ref={box}>
     <h3>설정<span className="grow" /><button aria-label="설정 닫기" title="닫기 (Esc)" onClick={close}><Icon name="close" /></button></h3>
     <nav>{TABS.map(([id, name, icon]) => <button key={id} className={tab === id ? 'on' : ''} aria-pressed={tab === id} onClick={() => openSettings(id)}><Icon name={icon} />{name}</button>)}</nav>
-    <div className="page">{tab === 'ai' ? AIS.map(a => <AiRow key={a.id} {...a} />) : tab === 'paths' ? <Paths /> : tab === 'edit' ? <Edit /> : <General />}</div>
+    <div className="page">{tab === 'ai' ? AIS.map(a => <AiRow key={a.id} {...a} />) : tab === 'paths' ? <Paths /> : tab === 'extra' ? <ExtraSettings /> : tab === 'edit' ? <Edit /> : <General />}</div>
   </div></div>
 }
 
@@ -92,6 +93,7 @@ function Edit() {
   return <><section><label className="line" htmlFor="words"><span className="what"><b>자막 초안 단어장</b><small>자막 초안을 딸 때 잘 알아듣게 미리 알려 줄 이름과 말이에요. 쉼표로 나눠 적어 주세요</small></span></label>
     <textarea id="words" rows={2} value={words} onChange={e => { setWords(e.target.value); setEdit({ glossary: [...new Set(e.target.value.split(/[,\n]/).map(x => x.trim()).filter(Boolean))] }) }} /></section>
     <section><h4>새 작업의 자막</h4>
+      <div className="line"><span className="what"><b>글꼴</b><small>제목에도 같이 써요</small></span><FontSelect v={v.font} none="기본 (카페24 써라운드)" on={font => setEdit({ font: font ?? '' })} /></div>
       <Num label="글자 크기" unit="px" v={v.captionSize} min={20} max={300} on={captionSize => setEdit({ captionSize })} /><Num label="테두리 두께" unit="px" v={v.captionOutline} min={0} max={40} on={captionOutline => setEdit({ captionOutline })} /><Num label="사라지는 시간" unit="초" v={v.captionFade} min={0} max={3} step={0.05} on={captionFade => setEdit({ captionFade })} /></section>
     <section><h4>소스를 넣을 때</h4><Num label="짤이 보이는 시간" unit="초" v={v.stillDur} min={0.3} max={60} step={0.1} on={stillDur => setEdit({ stillDur })} /><Num label="효과음 크기" unit="dB" v={v.sfxDb} min={-40} max={12} on={sfxDb => setEdit({ sfxDb })} /></section>
     <div className="line"><small className="mute">이미 만든 작업과 이미 넣은 소스는 바뀌지 않아요.</small><span className="grow" /><button onClick={() => { setEdit(EDIT); setWords(EDIT.glossary.join(', ')) }}>처음 값으로</button></div></>
