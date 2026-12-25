@@ -27,7 +27,7 @@ const lastCam = (wide: boolean): { rate: number[]; out: number[] } | null => { t
 
 function Frame({ it, done }: { it: any; done: () => void }) {
   const video = useRef<HTMLVideoElement>(null), out = useRef<HTMLCanvasElement>(null), cell = cellOf(S.cfg), W = cell.W, H = height(), path = join(S.project!.base, it.src)
-  const [size, setSize] = useState<[number, number] | null>(null), [d, setD] = useState<any>(it), [t, setT] = useState(it.in), [play, setPlay] = useState(false), [pick, setPick] = useState<'main' | 'cam' | 'out'>('main'), [all, setAll] = useState(false), [bad, setBad] = useState(false)
+  const [size, setSize] = useState<[number, number] | null>(null), [d, setD] = useState<any>(it), [t, setT] = useState(it.in), [play, setPlay] = useState(false), [pick, setPick] = useState<'main' | 'cam' | 'out'>('main'), [all, setAll] = useState(false), [bad, setBad] = useState(false), [moving, setMoving] = useState(false)
   const [sw, sh] = size ?? [1920, 1080], view = viewAt(d, t, cell, sw, sh), cam: Cam | undefined = d.cam, vh = view[2] * cell.vh / W, others = S.cfg.items.filter(i => i._id !== it._id && i.src === it.src && i.kind === 'clip')
   const max = Math.max(it.out - 0.02, it.in), now = useRef({ view, cam, d, t }); now.current = { view, cam, d, t }
   const setMain = (v: View) => setD((o: any) => ({ ...o, ...setView(o, fitView(v, cell, sw, sh), now.current.t, cell, sw, sh) })), setCam = (m?: Cam) => setD((o: any) => ({ ...o, cam: m }))
@@ -65,37 +65,37 @@ function Frame({ it, done }: { it: any; done: () => void }) {
   const seek = (n: number) => { const v = Math.min(Math.max(n, it.in), max); setPlay(false); setT(v); video.current!.currentTime = v }
 
   // ---- 네모 끌기
-  const drag = (e: React.PointerEvent, who: typeof pick, span: number, f: (dx: number, dy: number, free: boolean) => void) => {
+  const drag = (e: React.PointerEvent, who: typeof pick, span: number, f: (dx: number, dy: number, near: (v: number, l: number[]) => number) => void) => {
     if (e.button) return
-    e.stopPropagation(); e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); setPick(who)
+    e.stopPropagation(); e.preventDefault(); (document.activeElement as HTMLElement | null)?.blur(); setPick(who); setMoving(true)
     const k = (e.currentTarget as HTMLElement).closest('.space')!.getBoundingClientRect().width / span, x0 = e.clientX, y0 = e.clientY
-    const move = (m: PointerEvent) => f((m.clientX - x0) / k, (m.clientY - y0) / k, m.altKey), up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up) }
+    // 화면에서 9px 안으로 다가오면 딱 붙는다 (Alt 를 누르면 안 붙음)
+    const move = (m: PointerEvent) => f((m.clientX - x0) / k, (m.clientY - y0) / k, (v, l) => m.altKey ? v : l.find(q => Math.abs(q - v) < 9 / k) ?? v), up = () => { setMoving(false); removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up) }
     addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up)
   }
   /** 비율이 정해진 네모의 새 폭: 맞은편 모서리는 그대로 */
   const stretch = (w: number, r: number, hx: number, hy: number, dx: number, dy: number) => { const a = hx * dx, b = hy * dy / r; return w + (Math.abs(a) > Math.abs(b) ? a : b) }
   const main = (e: React.PointerEvent, hx = 0, hy = 0) => {
     const [cx, cy, w0] = view, r = cell.vh / W, h0 = w0 * r, ax = cx - hx * w0 / 2, ay = cy - hy * h0 / 2
-    drag(e, 'main', sw, (dx, dy) => {
-      if (!hx) return setMain([cx + dx, cy + dy, w0])
+    drag(e, 'main', sw, (dx, dy, near) => {
+      if (!hx) return setMain([near(cx + dx, [sw / 2]), near(cy + dy, [sh / 2]), w0])
       const w = Math.min(Math.max(stretch(w0, r, hx, hy, dx, dy), sw * 0.08), hx > 0 ? sw - ax : ax, (hy > 0 ? sh - ay : ay) / r)
       setMain([ax + hx * w / 2, ay + hy * w * r / 2, w])
     })
   }
   const region = (e: React.PointerEvent, hx = 0, hy = 0) => {
     const m = cam!, [x, y, w, h] = m.crop
-    drag(e, 'cam', sw, (dx, dy) => {
-      if (!hx && !hy) return setCam({ ...m, crop: fitCrop([x + dx, y + dy, w, h], sw, sh) })
+    drag(e, 'cam', sw, (dx, dy, near) => {
+      if (!hx && !hy) return setCam({ ...m, crop: fitCrop([near(x + dx, [(sw - w) / 2]), near(y + dy, [(sh - h) / 2]), w, h], sw, sh) })
       const l = hx < 0 ? Math.min(Math.max(x + dx, 0), x + w - 40) : x, r = hx > 0 ? Math.max(Math.min(x + w + dx, sw), x + 40) : x + w, u = hy < 0 ? Math.min(Math.max(y + dy, 0), y + h - 40) : y, b = hy > 0 ? Math.max(Math.min(y + h + dy, sh), y + 40) : y + h
       const crop = fitCrop([l, u, r - l, b - u], sw, sh); setCam(keepCorner(m, { ...m, crop, w: m.w * crop[2] / w }, cell))
     })
   }
   const place = (e: React.PointerEvent, hx = 0, hy = 0) => {
     const m = cam!, h0 = camH(m), r = m.crop[3] / m.crop[2], bot = cell.band + cell.vh
-    drag(e, 'out', W, (dx, dy, free) => {
+    drag(e, 'out', W, (dx, dy, near) => {
       if (hx) { const w = Math.min(stretch(m.w, r, hx, hy, dx, dy), hx > 0 ? W - m.x : m.x + m.w, (hy > 0 ? bot - m.y : m.y + h0 - cell.band) / r), n = fitCam({ ...m, w }, cell); return setCam(fitCam({ ...n, x: hx > 0 ? m.x : m.x + m.w - n.w, y: hy > 0 ? m.y : m.y + h0 - camH(n) }, cell)) }
-      const near = (v: number, l: number[]) => free ? v : l.find(q => Math.abs(q - v) < 24) ?? v
-      setCam(fitCam({ ...m, x: near(m.x + dx, [0, W - m.w, (W - m.w) / 2]), y: near(m.y + dy, [cell.band, bot - h0]) }, cell))
+      setCam(fitCam({ ...m, x: near(m.x + dx, [0, W - m.w, (W - m.w) / 2]), y: near(m.y + dy, [cell.band, bot - h0, cell.band + (cell.vh - h0) / 2]) }, cell))
     })
   }
   const toggle = () => {
@@ -128,13 +128,15 @@ function Frame({ it, done }: { it: any; done: () => void }) {
 
   const box = (x: number, y: number, w: number, h: number, aw: number, ah: number) => ({ left: `${x / aw * 100}%`, top: `${y / ah * 100}%`, width: `${w / aw * 100}%`, height: `${h / ah * 100}%` })
   const grips = (f: (e: React.PointerEvent, hx: number, hy: number) => void, n: number) => DIRS.slice(0, n).map(([x, y]) => <i key={`${x}${y}`} style={{ left: `${(x + 1) * 50}%`, top: `${(y + 1) * 50}%`, cursor: !x ? 'ns-resize' : !y ? 'ew-resize' : x === y ? 'nwse-resize' : 'nesw-resize' }} onPointerDown={e => f(e, x, y)} />)
+  // 원본 한가운데를 가로지르는 점선 십자. 끄는 네모가 가운데에 붙으면 그 줄이 실선이 된다
+  const [mx, my] = pick === 'cam' && cam ? [cam.crop[0] + cam.crop[2] / 2, cam.crop[1] + cam.crop[3] / 2] : view, hit = (a: number, b: number) => moving && pick !== 'out' && Math.abs(a - b) < 1.5
   const zoom = zero[2] / view[2]
   return <div className="modal"><div className="framing" role="dialog" aria-label="구도 잡기"><h3>구도 잡기 <span className="mute">{fileName(it.src)}</span></h3>
     <div className="views"><section><small>원본 전체</small><div className="fitbox"><div className="space" style={{ aspectRatio: `${sw}/${sh}`, width: `min(100cqw, 100cqh * ${sw / sh})` }}>
       <video ref={video} muted playsInline preload="auto" />
       {bad && <div className="empty">영상을 열지 못했어요</div>}
       {size && <><div className={pick === 'main' ? 'pane main on' : 'pane main'} title="끌어서 옮기고 모서리로 크기를 바꿔요" style={box(view[0] - view[2] / 2, view[1] - vh / 2, view[2], vh, sw, sh)} onPointerDown={e => main(e)} onWheel={e => setMain([view[0], view[1], view[2] * (e.deltaY > 0 ? 1.04 : 1 / 1.04)])}><b>큰 화면</b>{grips(main, 4)}</div>
-        {cam && <div className={pick === 'cam' ? 'pane small on' : 'pane small'} title="작은 화면으로 잘라 올 곳" style={box(...cam.crop, sw, sh)} onPointerDown={e => region(e)}><b>작은 화면</b>{grips(region, 8)}</div>}</>}
+        {cam && <div className={pick === 'cam' ? 'pane small on' : 'pane small'} title="작은 화면으로 잘라 올 곳" style={box(...cam.crop, sw, sh)} onPointerDown={e => region(e)}><b>작은 화면</b>{grips(region, 8)}</div>}<u className={`cross${hit(mx, sw / 2) ? ' hx' : ''}${hit(my, sh / 2) ? ' hy' : ''}`} /></>}
     </div></div></section>
     <section className="result"><small>완성본</small><div className="fitbox"><div className="space" style={{ aspectRatio: `${W}/${H}`, width: `min(100cqw, 100cqh * ${W / H})` }}><canvas ref={out} />
       {size && cam && <div className={pick === 'out' ? 'pane small on' : 'pane small'} title="끌어서 자리를 옮기고 모서리로 크기를 바꿔요" style={box(cam.x, cam.y, cam.w, camH(cam), W, H)} onPointerDown={e => place(e)}>{grips(place, 4)}</div>}</div></div></section></div>

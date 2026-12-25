@@ -414,3 +414,9 @@ select.fonts { max-width:170px } .insp select.fonts { height:26px; padding:2px 4
 .framing .row { flex:none }
 .framebtn { margin-left:4px; white-space:nowrap }
 .box.cam>i { left:-6px; top:-6px; right:auto; bottom:auto }
+.cross { position:absolute; inset:0; pointer-events:none; filter:drop-shadow(0 0 1px #000) }
+.cross::before,.cross::after { content:''; position:absolute; opacity:.95 }
+.cross::before { left:50%; top:0; bottom:0; margin-left:-.5px; border-left:1px dashed #ff2d2d }
+.cross::after { top:50%; left:0; right:0; margin-top:-.5px; border-top:1px dashed #ff2d2d }
+.cross.hx::before { border-left:2px solid #ff2d2d; margin-left:-1px; opacity:1 }
+.cross.hy::after { border-top:2px solid #ff2d2d; margin-top:-1px; opacity:1 }

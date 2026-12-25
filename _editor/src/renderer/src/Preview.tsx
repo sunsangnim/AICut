@@ -76,7 +76,7 @@ function Handles({ k }: { k: number }) {
       const o = b.o; let c: any
       if (b.s.kind === 'items') { // 장면 캡처의 작은 화면. 크기는 왼쪽 위 손잡이로 (오른쪽 아래 모서리는 그대로)
         const cell = cellOf(cfg), near = (v: number, l: number[]) => m.altKey ? v : l.find(q => Math.abs(q - v) < 14) ?? v
-        c = { cam: size ? keepCorner(o, { ...o, w: Math.min(b.w - dx, o.x + o.w, (o.y + b.h - cell.band) * b.w / b.h) }, cell) : fitCam({ ...o, x: near(o.x + dx, [0, W - b.w]), y: near(o.y + dy, [cell.band, cell.band + cell.vh - b.h]) }, cell) }
+        c = { cam: size ? keepCorner(o, { ...o, w: Math.min(b.w - dx, o.x + o.w, (o.y + b.h - cell.band) * b.w / b.h) }, cell) : fitCam({ ...o, x: near(o.x + dx, [0, W - b.w, (W - b.w) / 2]), y: near(o.y + dy, [cell.band, cell.band + cell.vh - b.h, cell.band + (cell.vh - b.h) / 2]) }, cell) }
       } else if (b.s.kind === 'captions') {
         if (size) c = { size: Math.max(Math.round(fs! * (1 + dx / b.w)), 16) }
         else {
