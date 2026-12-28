@@ -76,7 +76,8 @@ main,footer,.lib,.chat { display:flex; flex-direction:column }
 .search { margin:0 8px 7px; position:relative }
 .search svg { position:absolute; top:6px; left:8px; color:var(--mu) }
 .search input { width:100%; padding-left:30px }
-.files { overflow:auto; flex:1; padding:0 5px }
+.files { overflow:auto; flex:1; padding:0 5px 28px 14px; position:relative; user-select:none }
+.lasso { position:absolute; z-index:1; box-sizing:border-box; border:1px solid var(--ac); background:#4a9eff2e; pointer-events:none }
 .file { display:flex; gap:9px; align-items:center; padding:5px 6px; border-bottom:1px solid #303031; cursor:pointer; user-select:none; min-height:31px }
 .file:hover { background:#373739 }
 .file.on { background:#24425f; box-shadow:inset 3px 0 var(--ac) }
