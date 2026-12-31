@@ -63,7 +63,7 @@ const EXTRA: Partial<Record<AiId, string>> = {
   claude: `- 파일은 Read, Grep, Glob 으로 읽고 찾는다 (작업 폴더 밖의 규칙 파일과 도구 설명도 된다). cat, sed, grep, head, find 명령은 막혀 있다.
 - 명령은 ffmpeg, ffprobe, ls, cp, mkdir 만 쓸 수 있다. 한 번에 명령 하나만, 실제 경로와 숫자를 그대로 적어 실행한다. cd, 변수($), 반복문, ; && | 묶기, > 저장은 검사에 걸려 막힌다. 지금 위치가 이미 작업 폴더다. 여러 장면이 필요하면 ffmpeg 를 장면마다 따로 부른다. 뽑은 장면은 작업 폴더의 ".edit" 아래에 두고 Read 로 본다.
 - 파이썬은 쓸 수 없다. 권한을 넓히려고 사용자에게 설정 파일을 고치라고 하지 않는다. 못 하는 일은 무엇이 필요한지만 짧게 말한다.`,
-  gemini: '- 명령은 한 번에 하나씩 실행한다. ; && | 로 묶지 않는다. 답에 파일 링크를 만들지 않는다.', grok: '- 명령은 한 번에 하나씩 실행한다.' }
+  gemini: '- 명령은 한 번에 하나씩 실행한다. ; && | 로 묶지 않는다. 답에 파일 링크를 만들지 않는다.', grok: '- 명령은 ls 와 mkdir 만, 한 번에 하나씩 쓸 수 있다. ffmpeg 와 cp 는 막혀 있다. 파일을 복사하거나 장면을 뽑아야 하면 못 한다고 말하고, 사용자가 직접 넣거나 다른 AI 에게 시키게 한다.' }
 const IMG = /\.(png|jpe?g|webp|gif)$/i
 
 export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
@@ -83,7 +83,7 @@ export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
   const set = (await getSettings()).ais[t.who] ?? {}, name = AIS.find(a => a.id === t.who)!.name, ai = findAi(t.who, set.path)
   if (!ai) throw new Error(`${name} 실행 파일을 찾지 못했어요. 설정의 AI 연결에서 확인해 주세요`)
   const slash = (p: string) => p.replaceAll('\\', '/'), abs = (p: string) => slash(p).replace(/^([A-Z]):/i, (_, d) => `//${d.toLowerCase()}`)
-  const secrets = slash(join(ROOT, '_secrets')), key = slash(join(homedir(), '.aicut')), hide = [secrets, key].filter(d => existsSync(d)), files = [...new Set([join(TOOLS, 'compose_short.py'), RULES, ...t.files, ...mediaIn(t.cfg)])].filter(f => existsSync(f)), dirs = [...new Set([CHANNEL, SOURCES, WORKS])].filter(d => existsSync(d)), add = dirs.flatMap(d => ['--add-dir', d]), model = modelArgs(t.who, set)
+  const secrets = slash(join(ROOT, '_secrets')), key = slash(join(homedir(), '.aicut')), hide = [secrets, key].filter(d => existsSync(d)), loose = [...new Set([...t.files, ...mediaIn(t.cfg)])].filter(f => existsSync(f)), files = [join(TOOLS, 'compose_short.py'), RULES, ...loose].filter(f => existsSync(f)), dirs = [...new Set([CHANNEL, SOURCES, WORKS])].filter(d => existsSync(d)), add = dirs.flatMap(d => ['--add-dir', d]), model = modelArgs(t.who, set)
   if (t.who === 'gemini') { const bad = upTo(t.base, [CHANNEL, WORKS]).flatMap(d => AGENT_DIRS.map(n => join(d, n))).find(d => existsSync(d)); if (bad) throw new Error(`작업 폴더에 제미나이가 멋대로 실행할 수 있는 설정(${bad})이 들어 있어서 멈췄어요. 직접 만든 것이 아니면 지워 주세요`) }
   let args: string[], input = prompt, ask = ''
   if (t.who === 'claude') {
@@ -96,13 +96,14 @@ export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
     args = ['exec', ...codexSandbox(hide), '-C', t.base, ...model, ...(t.session ? ['resume', '--json', '--skip-git-repo-check', ...img, t.session, '-'] : ['--json', '--skip-git-repo-check', ...img, '-'])]
   } else if (t.who === 'gemini') {
     args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--no-server', '--mode', 'accept-edits', ...model, ...add, // --no-server: 멈추면 정말 멈추게
-      '--settings', JSON.stringify({ permissions: { allow: [...CMDS.map(c => `command(regex:${commandRule(c, [t.base, ...dirs], files)})`), ...[...dirs, ...files].map(d => `read_file(${slash(d)})`)], deny: [...DENY.map(r => `command(regex:.*${r}.*)`), ...[secrets, key].flatMap(d => [`read_file(${d})`, `write_file(${d})`])] } }),
+      '--settings', JSON.stringify({ permissions: { allow: [...CMDS.map(c => `command(regex:${commandRule(c, [t.base, ...dirs], loose)})`), ...[...dirs, ...files].map(d => `read_file(${slash(d)})`)], deny: [...DENY.map(r => `command(regex:.*${r}.*)`), ...[secrets, key].flatMap(d => [`read_file(${d})`, `write_file(${d})`])] } }),
       ...(t.session ? ['--conversation', t.session] : [])]
     input = JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n'
   } else { // 그록은 표준입력을 읽지 않아서 파일로 넘긴다
     ask = join(tmpdir(), `aicut-${process.pid}-${Date.now()}.txt`); await writeFile(ask, prompt, 'utf8'); input = ''
     args = ['--prompt-file', ask, '--output-format', 'streaming-json', '--cwd', t.base, '--permission-mode', 'acceptEdits', ...model, ...add,
-      ...['ffmpeg', 'ffprobe', 'cp', 'Copy-Item', 'ls', 'mkdir'].flatMap(c => ['--allow', `Bash(${c} *)`]), '--deny', `Read(${secrets}/**)`, '--deny', `Read(${key}/**)`, ...['_secrets', '.aicut'].flatMap(d => ['--deny', `Read(**/${d}/**)`, '--deny', `Edit(**/${d}/**)`, '--deny', `Bash(*${d}*)`]),
+      '--allow', 'Bash(ls *)', '--allow', 'Bash(mkdir *)', // 경로를 검사할 방법이 없어서 파일을 옮기거나 읽는 명령은 허락하지 않는다
+      '--deny', `Read(${secrets}/**)`, '--deny', `Read(${key}/**)`, ...['_secrets', '.aicut'].flatMap(d => ['--deny', `Read(**/${d}/**)`, '--deny', `Edit(**/${d}/**)`, '--deny', `Bash(*${d}*)`]),
       ...(t.session ? ['--resume', t.session] : [])]
   }
   const proc = spawn(ai.cmd, [...ai.pre, ...args], { cwd: t.base, env: { ...cleanEnv(), GROK_FOLDER_TRUST: '1', AICUT_ALLOW: JSON.stringify({ dirs, files }) }, windowsHide: true }) // 그록은 처음 보는 폴더의 설정을 실행하지 않는다

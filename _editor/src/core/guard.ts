@@ -2,12 +2,14 @@
 const esc = (s: string) => [...s].map(c => /[\\/]/.test(c) ? '[\\\\/]' : /[()]/.test(c) ? `\\x${c.charCodeAt(0).toString(16)}` : /[.*+?^${}|[\]]/.test(c) ? '\\' + c : /[a-z]/i.test(c) ? `[${c.toLowerCase()}${c.toUpperCase()}]` : c).join('')
 /** 제미나이의 명령 허용 규칙(정규식, 앞보기 없음). 명령 하나만, 드라이브 경로는 dirs·files 안만 된다. 인터넷 주소와 .. 도 걸린다 */
 export function commandRule(cmd: string, dirs: string[], files: string[] = []) {
-  const path = [...dirs.map(d => esc(d.replace(/[\\/]+$/, '')) + '(?:[\\\\/"\' ]|$)'), ...files.map(f => esc(f) + '(?:["\' ]|$)')].join('|')
+  const path = dirs.map(d => esc(d.replace(/[\\/]+$/, '')) + '(?:[\\\\/"\' ]|$)').join('|'), one = files.length ? `["']?(?:${files.map(esc).join('|')})["']?(?: |$)` : '' // files 는 읽기만: ffmpeg 의 -i 뒤, cp 의 첫 자리
+  const first = one && /^(cp|Copy-Item)$/.test(cmd) ? `(?:${one})?` : '', input = one && /^ff/.test(cmd) ? `-i ${one}|` : ''
   const no = ';&|<>`$(){}~\\r\\n'
-  return `^${cmd}(?: (?:${path}|[^:.${no}]|:[^\\\\/.:${no}]|[:.]*\\.(?:[^\\\\/:.${no}]|$)|\\.[\\\\/])*)?$`
+  return `^${cmd}(?: ${first}(?:${input}${path}|[^:.${no}]|:[^\\\\/.:${no}]|[:.]*\\.(?:[^\\\\/:.${no}]|$)|\\.[\\\\/])*)?$`
 }
 /** 허용 규칙이 놓치는 것: 드라이브 없이 / 로 시작하는 경로, D:이름, 다른 파일을 읽게 하는 ffmpeg 옵션 */
-export const DENY = ['[ "\'=][\\\\/]', '[ "\'][A-Za-z]:[^\\\\/]', ' -safe', '_script', ' -/']
+export const DENY = ['[ "\'=,;|\\[\\]][\\\\/]', ' -[A-Za-z]+[\\\\/]', '[ "\'][A-Za-z]:[^\\\\/]', '\\\\\\.+[\\\\/]', ' -safe', ' -protocol_', '_script', ' -/',
+  '^(?:cp|Copy-Item) (?:.* )?-(?:[PpLlTtDd]|-)', '[^A-Za-z0-9_+.-](?:async|bluray|cache|concatf?|crypto|data|dtls|fd|ffrtmpcrypt|ffrtmphttp|file|ftps?|gophers?|hls|https?|httpproxy|icecast|md5|ip[fn]s|mms[ht]?|pipe|prompeg|rist|rtmp[a-z]*|rtp|rtsp|sctp|sftp|smb|srtp?|subfile|tcp|tee|tls|udp|udplite|unix|whip|zmq|amqp)[:,]']
 /** 제미나이가 폴더에서 찾아 실행하는 설정. 남이 준 작업 폴더에 들어 있으면 명령이 묻지 않고 실행된다 */
 export const AGENT_DIRS = ['.agents', '.agent', '_agents', '_agent']
 /** 작업 폴더에서 위로, 내 폴더(stop)나 드라이브 끝에 닿을 때까지 */
