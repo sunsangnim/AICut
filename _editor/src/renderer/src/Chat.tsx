@@ -3,7 +3,7 @@ import { AiIcon } from './AiIcon'
 import { C, connected, openSettings, setWho, usePrefs } from './prefs'
 import { dressCards } from './CardBox'
 import { askedToFind, askedToGet, askedToGetSome } from '../../core/download'
-import { canGet, openGet } from './Download'
+import { canGet, getNew, openGet } from './Download'
 import { Icon } from './Icon'
 import { ModelPick } from './ModelPick'
 import { useEffect, useRef, useState } from 'react'
@@ -54,7 +54,7 @@ export function Chat() {
     const q = text.trim(); if ((!q && !files.length) || busy) return
     const link = canGet && !files.length && askedToGet(q); if (link) { setText(''); return openGet(link) } // 받기는 AI를 거치지 않는다
     if (canGet && !files.length && askedToGetSome(q)) { setText(''); return openGet() } // 주소는 받기 창에서 묻는다
-    const find = canGet && !files.length && askedToFind(q); if (find) { setText(''); return openGet(find.who, find.latest) }
+    const find = canGet && !files.length && askedToFind(q); if (find) { setText(''); return find.latest ? getNew(find.who) : openGet(find.who) }
     if (!project) return toast('먼저 위의 작업 열기나 새 작업으로 작업을 열어 주세요. 쓴 글은 그대로 남아 있어요', true)
     if (!who) { toast('먼저 AI를 연결해 주세요. 쓴 글은 그대로 남아 있어요', true); return openSettings('ai') }
     const img = Img.I.on && Img.I.file, base: any = img ? Img.I.doc : S.cfg, my = files, w = now.current = who, s = sess.current[w] ?? { seen: 0 }, log = [...msgs, { who: 'me' as const, text: q, files: my }]

@@ -1,9 +1,8 @@
 // AI 도구 찾기·로그인 확인·로그인 창 열기. 계정 정보는 각 도구가 보관하고 AICut 은 저장하지 않는다.
 import { execFile, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { app } from 'electron'
 import { type AiId, type Model, readModels } from '../core/ai'
 import { kitEnv } from './paths'
@@ -38,7 +37,7 @@ export async function aiStatus(id: AiId, custom?: string) {
   return { file: f.file, login, install: DEF[id].install }
 }
 const LIST: Record<AiId, { args: string[]; input?: string }> = {
-  claude: { args: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"enabledPlugins":{}}'], input: '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n' }, // 묻기만 하고 대화는 하지 않는다
+  claude: { args: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"enabledPlugins":{}}'], input: '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n' }, // 묻기만 하고 대화는 하지 않는다
   codex: { args: ['debug', 'models'] }, gemini: { args: ['models'] }, grok: { args: ['models'] },
 }
 const lists = new Map<string, Promise<Model[]>>()
@@ -46,8 +45,9 @@ const lists = new Map<string, Promise<Model[]>>()
 export function aiModels(id: AiId, custom?: string, again = false) {
   const f = findAi(id, custom); if (!f) throw new Error('실행 파일을 찾지 못했어요')
   const key = id + f.file, old = lists.get(key); if (old && !again) return old
+  const cwd = join(app.getPath('userData'), 'ai-list'); mkdirSync(cwd, { recursive: true }) // 앱만 쓰는 빈 폴더. 남이 둔 설정이나 실행 파일을 읽지 않게 한다
   const p = new Promise<Model[]>((ok, no) => {
-    const c = execFile(f.cmd, [...f.pre, ...LIST[id].args], { cwd: tmpdir(), env: cleanEnv(), windowsHide: true, timeout: 30000, maxBuffer: 1 << 26 }, (_, out) => { try { ok(readModels(id, out)) } catch { no(new Error('모델 목록을 받지 못했어요. 로그인과 인터넷을 확인해 주세요')) } })
+    const c = execFile(f.cmd, [...f.pre, ...LIST[id].args], { cwd, env: cleanEnv(), windowsHide: true, timeout: 30000, maxBuffer: 1 << 26 }, (_, out) => { try { ok(readModels(id, out)) } catch { no(new Error('모델 목록을 받지 못했어요. 로그인과 인터넷을 확인해 주세요')) } })
     c.stdin!.on('error', () => {}); c.stdin!.end(LIST[id].input ?? '')
   })
   lists.set(key, p); p.catch(() => { if (lists.get(key) === p) lists.delete(key) })

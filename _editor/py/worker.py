@@ -288,14 +288,21 @@ def chzzk(path, **q):
 
 def job_find(q):
     """치지직 채널 이름 → 비슷한 채널들과, 그중 하나(고른 채널, 없으면 이름이 같고 팔로워가 많은 채널)의 최근 다시보기."""
+    import re
+
     def flat(s):
         return "".join(s.split()).casefold()
     found = [d["channel"] for d in chzzk("search/channels", keyword=q["who"], offset=0, size=10)]
     found.sort(key=lambda c: (flat(c["channelName"]) != flat(q["who"]), -(c.get("followerCount") or 0)))
+    have = set()   # 받아 둔 번호. 도구가 받는 동안 쓰는 이름("날짜 다시보기")이면 받다 만 것이라 없는 것으로 본다
+    for f in Path(q["root"]).glob("*/info.json") if q.get("root") else ():
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            if not re.fullmatch(r"\d{8} 다시보기( \d+)?", f.parent.name):
+                have.add(str(json.loads(f.read_text(encoding="utf-8")).get("video")))
     now = q.get("channel") or (found[0]["channelId"] if found else None)
     videos = chzzk(f"channels/{now}/videos", sortType="LATEST", pagingType="PAGE", page=0, size=15, publishDateAt="", videoType="REPLAY") if now else []
-    return {"channel": now, "channels": [{"id": c["channelId"], "name": c["channelName"], "fans": c.get("followerCount") or 0} for c in found[:5]],
-            "videos": [{"url": f"https://chzzk.naver.com/video/{v['videoNo']}", "title": v["videoTitle"].strip(), "date": v["publishDate"][:16], "dur": v.get("duration") or 0, "adult": bool(v.get("adult"))} for v in videos]}
+    return {"channel": now, "exact": bool(found) and flat(found[0]["channelName"]) == flat(q["who"]), "channels": [{"id": c["channelId"], "name": c["channelName"], "fans": c.get("followerCount") or 0} for c in found[:5]],
+            "videos": [{"url": f"https://chzzk.naver.com/video/{v['videoNo']}", "title": v["videoTitle"].strip(), "date": v["publishDate"][:16], "dur": v.get("duration") or 0, "adult": bool(v.get("adult")), "have": str(v["videoNo"]) in have} for v in videos]}
 
 
 def job_render(q):

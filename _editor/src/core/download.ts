@@ -16,3 +16,8 @@ export function askedToFind(t: string): { who: string; latest: boolean } | null 
   if (!who || words.length > 3 || /[,"']/.test(who) || words.some(w => /^(?:이|그|저|내|이거|그거|유튜브|치지직|클립|영상|방송|다시보기|가장|제일|최근|최신|마지막|오늘|어제|그제|그저께|지난번?)$/.test(w)) || words.slice(0, -1).some(w => /(?:고|서|면|줘)$/.test(w))) return null
   return { who, latest: !m[3] }
 }
+/** 최신순 목록에서 받을 것(오래된 것부터). 받아 둔 것들 사이나 그 뒤에 빠진 것만 고르고, 처음 받는 채널이면 가장 최근 하나만 */
+export function missing<T extends { have: boolean }>(list: T[]): T[] {
+  const last = list.map(v => v.have).lastIndexOf(true)
+  return last < 0 ? list.slice(0, 1) : list.slice(0, last).filter(v => !v.have).reverse()
+}
