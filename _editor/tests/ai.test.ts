@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { type AiEvent, type AiId, linkPaths, plainLinks, reader } from '../src/core/ai'
+import { type AiEvent, type AiId, linkPaths, modelArgs, plainLinks, reader, readModels } from '../src/core/ai'
 import { EDIT, fill } from '../src/core/settings'
 const run = (who: AiId, lines: any[]) => { const ev: AiEvent[] = [], r = reader(who, e => ev.push(e)); lines.forEach(l => r.line(typeof l === 'string' ? l : JSON.stringify(l))); return { r, ev, text: ev.map(e => e.type === 'text' ? e.text : e.type === 'new' ? '|' : '').join('') } }
 const step = (step_index: number, o: object) => ({ event: 'step_update', step_update: { conversation_id: 'c1', step_index, ...o } })
@@ -30,4 +30,17 @@ it('파일 링크는 이름만 보이고 경로는 풀어 쓴다', () => {
 it('저장된 설정에 빠진 값만 채운다', () => {
   expect(fill({}, ['f'])).toMatchObject({ ais: {}, folders: ['f'], edit: EDIT })
   expect(fill({ ais: { grok: { on: true } } }, []).ais).toEqual({ grok: { on: true } }); expect(fill({ edit: { sfxDb: -9 } }, []).edit).toEqual({ ...EDIT, sfxDb: -9 })
+})
+it('도구마다 다른 모델 목록을 읽는다', () => {
+  const c = readModels('claude', '경고\n' + JSON.stringify({ type: 'control_response', response: { response: { models: [{ value: 'default', resolvedModel: 'x', displayName: 'Default', supportedEffortLevels: ['low', 'max'] }, { value: 'opus', resolvedModel: 'x', displayName: 'Opus', supportedEffortLevels: ['low', 'max'] }, { value: 'old', resolvedModel: 'y', displayName: 'Old' }] } } }))
+  expect(c).toEqual([{ id: '', name: '기본 (Opus)', efforts: ['low', 'max'] }, { id: 'opus', name: 'Opus', efforts: ['low', 'max'] }, { id: 'old', name: 'Old', efforts: [] }])
+  const lv = (...l: string[]) => l.map(effort => ({ effort }))
+  expect(readModels('codex', JSON.stringify({ models: [{ slug: 'a', display_name: 'A', visibility: 'list', supported_reasoning_levels: lv('low', 'high', 'ultra', 'persistent') }, { slug: 'b', display_name: 'B', visibility: 'list', supported_reasoning_levels: lv('low', 'high') }, { slug: 'h', display_name: 'H', visibility: 'hide' }] }))).toEqual([{ id: '', name: '기본 모델', efforts: ['low', 'high'] }, { id: 'a', name: 'A', efforts: ['low', 'high', 'ultra'] }, { id: 'b', name: 'B', efforts: ['low', 'high'] }])
+  expect(readModels('gemini', 'Fetching available models...\r\ng-he-high\tG He (High)\r\ng-he-low\tG He (Low)\r\n')[1]).toEqual({ id: 'g-he', name: 'G He', efforts: ['low', 'high'] })
+  expect(readModels('grok', '* grok-4.6 (default)\n  grok-build').map(m => m.id)).toEqual(['', 'grok-4.6', 'grok-build'])
+  expect(() => readModels('grok', '로그인 필요')).toThrow()
+})
+it('모델과 추론 정도를 옵션으로 바꾼다', () => {
+  expect(modelArgs('claude', {})).toEqual([]); expect(modelArgs('codex', { model: 'a', effort: 'high' })).toEqual(['--model', 'a', '--effort', 'high'])
+  expect(modelArgs('gemini', { model: 'g-he-low', effort: 'high' })).toEqual(['--model', 'g-he', '--effort', 'high']); expect(modelArgs('gemini', { model: 'g-he-low' })).toEqual(['--model', 'g-he-low'])
 })

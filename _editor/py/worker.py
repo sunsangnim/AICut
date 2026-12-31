@@ -278,6 +278,26 @@ def job_download(q):
     return D.info(q) if q.get("ask") else D.clean(q) if q.get("clean") else D.run(q, send)
 
 
+def chzzk(path, **q):
+    import urllib.parse
+    import urllib.request
+    url = f"https://api.chzzk.naver.com/service/v1/{path}?{urllib.parse.urlencode(q)}"
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"}), timeout=15) as r:
+        return (json.load(r).get("content") or {}).get("data") or []
+
+
+def job_find(q):
+    """치지직 채널 이름 → 비슷한 채널들과, 그중 하나(고른 채널, 없으면 이름이 같고 팔로워가 많은 채널)의 최근 다시보기."""
+    def flat(s):
+        return "".join(s.split()).casefold()
+    found = [d["channel"] for d in chzzk("search/channels", keyword=q["who"], offset=0, size=10)]
+    found.sort(key=lambda c: (flat(c["channelName"]) != flat(q["who"]), -(c.get("followerCount") or 0)))
+    now = q.get("channel") or (found[0]["channelId"] if found else None)
+    videos = chzzk(f"channels/{now}/videos", sortType="LATEST", pagingType="PAGE", page=0, size=15, publishDateAt="", videoType="REPLAY") if now else []
+    return {"channel": now, "channels": [{"id": c["channelId"], "name": c["channelName"], "fans": c.get("followerCount") or 0} for c in found[:5]],
+            "videos": [{"url": f"https://chzzk.naver.com/video/{v['videoNo']}", "title": v["videoTitle"].strip(), "date": v["publishDate"][:16], "dur": v.get("duration") or 0, "adult": bool(v.get("adult"))} for v in videos]}
+
+
 def job_render(q):
     spec = Path(q["spec"])
     cfg, part = q["cfg"], q.get("part")

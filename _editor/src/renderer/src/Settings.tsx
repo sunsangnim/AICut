@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AIS, type AiId } from '../../core/ai'
+import { AIS, type AiId, EFFORTS } from '../../core/ai'
 import { EDIT, type PathKey } from '../../core/settings'
 import { AiIcon } from './AiIcon'
 import { api } from './api'
@@ -57,11 +57,13 @@ export function AiRow({ id, name, about }: { id: AiId; name: string; about: stri
         : st && !st.file ? (v.path ? null : <button className="primary" onClick={install}>설치</button>)
           : st && (!v.on || !st.login) ? <button className="primary" onClick={connect}>{st.login ? '연결' : '로그인'}</button> : null}
       {v.on && !wait && <button title="채팅에서 아이콘을 빼요. 로그인은 그대로 남아요" onClick={() => setAi(id, { on: false })}>연결 해제</button>}
-      <button aria-expanded={more} aria-label={`${name} 자세히`} title="실행 파일 경로, 모델" className={more ? 'on' : ''} onClick={() => setMore(!more)}><Icon name="down" size={14} /></button></div>
+      <button aria-expanded={more} aria-label={`${name} 자세히`} title="실행 파일 경로, 모델, 추론" className={more ? 'on' : ''} onClick={() => setMore(!more)}><Icon name="down" size={14} /></button></div>
     {st && !st.file && !v.path && <p className="mute">설치를 누르면 새 창에서 공식 설치 명령을 실행해요: <code>{st.install}</code></p>}
     {more && <div className="more">
       <label>실행 파일</label><span className="path" title={v.path || st?.file}>{v.path || st?.file || '찾지 못함'}{!v.path && st?.file && <em>자동으로 찾음</em>}</span><button onClick={pick}>고르기</button>{v.path ? <button onClick={() => setAi(id, { path: '' })}>자동</button> : <i />}
-      <label htmlFor={'model-' + id}>모델</label><input id={'model-' + id} value={v.model ?? ''} placeholder="비워 두면 그 도구의 기본 모델" onChange={e => setAi(id, { model: e.target.value.trim() })} /></div>}
+      <label htmlFor={'model-' + id}>모델</label><input id={'model-' + id} value={v.model ?? ''} placeholder="비워 두면 그 도구의 기본 모델" onChange={e => setAi(id, { model: e.target.value.trim() })} />
+      <label htmlFor={'effort-' + id}>추론</label><select id={'effort-' + id} value={v.effort ?? ''} onChange={e => setAi(id, { effort: e.target.value })}><option value="">기본</option>{Object.entries(EFFORTS).filter(([k]) => k === v.effort || ['low', 'medium', 'high', 'xhigh', 'max'].includes(k)).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>
+      <small className="mute wide">목록에서 고르려면 채팅 입력칸 아래의 모델 이름을 누르세요. 모델마다 쓸 수 있는 추론 정도가 달라요</small></div>}
   </section>
 }
 

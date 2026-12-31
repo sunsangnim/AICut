@@ -378,7 +378,7 @@ main.img>.transport,main.img .edgeWarning,footer.img>.tools:not(.itools),footer.
 .path { display:block; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#cfd3da; background:var(--bg); border-radius:3px; padding:5px 8px; margin-top:6px; user-select:text }
 .path em { font-style:normal; color:var(--mu); margin-left:8px }
 .ai p { margin:6px 0 0 34px; word-break:keep-all } .ai code { user-select:text; color:var(--tx); overflow-wrap:anywhere }
-.more { display:grid; grid-template-columns:64px minmax(0,1fr) auto auto; gap:6px 8px; align-items:center; margin:8px 0 0 34px } .more .path { margin:0 } .more input { grid-column:2/-1 } .more label { color:var(--mu) }
+.more { display:grid; grid-template-columns:64px minmax(0,1fr) auto auto; gap:6px 8px; align-items:center; margin:8px 0 0 34px } .more .path { margin:0 } .more input,.more select,.more .wide { grid-column:2/-1 } .more label { color:var(--mu) }
 .notice { display:flex; gap:8px; align-items:center; padding:9px 12px; background:#21364b; border-radius:4px } .notice span { flex:1 }
 .seg:empty { display:none } .seg .join { display:flex; color:var(--ac) }
 
@@ -454,3 +454,15 @@ select.fonts { max-width:170px } .insp select.fonts { height:26px; padding:2px 4
 .get .found { display:grid; gap:5px; padding:11px 12px; border:1px solid var(--ln); border-radius:5px; overflow-wrap:anywhere }
 .get .check { display:flex; align-items:center; gap:8px; margin:0 }
 .get .found b { border:0; margin:0; padding:0 }
+
+/* 모델·추론 고르기, 다시보기 찾기 */
+.pickbar { position:relative; margin:-4px 10px 8px }
+.picked { max-width:100%; padding:3px 7px; background:none; border-color:transparent; color:var(--mu) } .picked span { overflow:hidden; text-overflow:ellipsis }
+.picker { position:absolute; bottom:calc(100% + 4px); left:0; right:0; max-width:420px; z-index:60; display:grid; grid-template:auto minmax(0,1fr) auto/40px minmax(0,1fr); height:min(340px,56vh); background:#1c1c1d; border:1px solid #4c5664; border-radius:6px; box-shadow:0 5px 16px #0008; overflow:hidden }
+.picker .top { grid-column:1/-1; display:flex; align-items:center; gap:6px; padding:5px 6px 5px 11px; border-bottom:1px solid var(--ln) } .picker .top input { flex:1; min-width:0; border:none; background:none; outline:none } .picker .top button { padding:5px; background:none; border-color:transparent }
+.picker nav { display:flex; flex-direction:column; gap:3px; padding:5px; border-right:1px solid var(--ln) } .picker nav button { padding:5px; background:none; border-color:transparent } .picker nav button.on { background:#3a3a3d }
+.models { overflow:auto; padding:4px } .models p { margin:8px; color:var(--mu); word-break:keep-all } .models p.bad { color:#ff969e }
+.models button { width:100%; justify-content:flex-start; padding:7px 9px; background:none; border-color:transparent; font-size:13px } .models button span { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis } .models button.on,.models button.on:hover:not(:disabled) { background:#38383a; color:var(--tx); border-color:transparent }
+.effort { grid-column:1/-1; display:flex; align-items:center; gap:9px; min-height:38px; padding:6px 11px; border-top:1px solid var(--ln) } .effort input { flex:1; min-width:0; padding:0 } .effort b+input+span { min-width:52px; text-align:right }
+.replays { display:grid; gap:3px; max-height:232px; overflow:auto } .replays button { display:grid; justify-content:stretch; gap:1px; text-align:left; padding:6px 10px } .replays b { overflow:hidden; text-overflow:ellipsis; font-weight:600 } .replays button span { color:var(--mu) } .get .replays b { border:0; margin:0; padding:0 }
+.channels { display:flex; flex-wrap:wrap; gap:5px }

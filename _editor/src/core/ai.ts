@@ -6,6 +6,40 @@ export const AIS: { id: AiId; name: string; about: string }[] = [
   { id: 'gemini', name: '제미나이', about: 'Antigravity CLI · 구글 계정으로 로그인' },
   { id: 'grok', name: '그록', about: 'Grok Build · 그록(xAI) 계정으로 로그인' },
 ]
+/** 고를 수 있는 모델. id 가 '' 이면 그 도구의 기본 모델 */
+export interface Model { id: string; name: string; efforts: string[] }
+/** 추론 정도 (약한 것부터). 모델마다 쓸 수 있는 것이 다르다 */
+export const EFFORTS: Record<string, string> = { none: '없음', minimal: '최소', low: '낮음', medium: '중간', high: '높음', xhigh: '매우 높음', max: '최대', ultra: '울트라' }
+const SCALE = Object.keys(EFFORTS), scale = (l: string[]) => SCALE.filter(e => l.includes(e))
+const TIER = /-(none|minimal|low|medium|high|xhigh|max)$/
+/** 각 도구가 알려 준 모델 목록 읽기. 맨 앞은 늘 기본 모델 */
+export function readModels(who: AiId, out: string): Model[] {
+  let list: Model[] = [], first: Model | undefined
+  if (who === 'claude') {
+    const raw: any[] = out.split('\n').flatMap(l => { try { const j = JSON.parse(l); return j.type === 'control_response' ? j.response?.response?.models ?? [] : [] } catch { return [] } })
+    const of = (m: any): Model => ({ id: m.value, name: m.displayName, efforts: scale(m.supportedEffortLevels ?? []) }), d = raw.find(m => m.value === 'default')
+    list = raw.filter(m => m !== d).map(of)
+    if (d) { const same = raw.find(m => m !== d && m.resolvedModel === d.resolvedModel)?.displayName; first = { ...of(d), id: '', name: same ? `기본 (${same})` : '기본 모델' } }
+  } else if (who === 'codex') {
+    list = JSON.parse(out).models.filter((m: any) => m.visibility === 'list').map((m: any) => ({ id: m.slug, name: m.display_name, efforts: scale((m.supported_reasoning_levels ?? []).map((e: any) => e.effort)) }))
+  } else if (who === 'gemini') { // 추론 정도마다 한 줄씩 나와서 하나로 묶는다
+    const by = new Map<string, Model>()
+    for (const l of out.split('\n')) {
+      const [slug, name] = l.trim().split('\t'); if (!name) continue
+      const tier = TIER.exec(slug)?.[1], id = tier ? slug.replace(TIER, '') : slug, m = by.get(id) ?? { id, name: tier ? name.replace(/\s*\([^)]*\)$/, '') : name, efforts: [] }
+      by.set(id, { ...m, efforts: scale([...m.efforts, ...(tier ? [tier] : [])]) })
+    }
+    list = [...by.values()]
+  } else list = [...new Set(out.match(/\bgrok-[\w.-]*\w/g) ?? [])].map(id => ({ id, name: id, efforts: ['low', 'medium', 'high'] }))
+  if (!list.length) throw new Error('모델 목록이 비어 있어요')
+  const some = list.filter(m => m.efforts.length) // 기본 모델이 무엇인지 모르면 모든 모델이 받는 것만
+  return [first ?? { id: '', name: '기본 모델', efforts: SCALE.filter(e => some.length && some.every(m => m.efforts.includes(e))) }, ...list]
+}
+/** 모델과 추론 정도를 넘기는 옵션 (네 도구가 같은 이름을 쓴다) */
+export function modelArgs(who: AiId, v: { model?: string; effort?: string }) {
+  const model = v.model && who === 'gemini' && v.effort ? v.model.replace(TIER, '') : v.model // 이름에 추론 정도가 붙어 있으면 옵션과 부딪친다
+  return [...(model ? ['--model', model] : []), ...(v.effort ? ['--effort', v.effort] : [])]
+}
 export type AiEvent = { type: 'text'; text: string } | { type: 'new' } | { type: 'tool'; text: string }
 
 const TOOL: [RegExp, string][] = [[/edit|write|replace|file_change|patch/i, '편집 고치는 중'], [/grep|glob|search|find|list/i, '찾는 중'], [/read|view/i, '파일 읽는 중'], [/bash|shell|command|execute|terminal/i, '명령 실행 중']]

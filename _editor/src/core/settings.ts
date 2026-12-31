@@ -1,5 +1,5 @@
 import type { AiId } from './ai'
-export interface AiSet { on?: boolean; path?: string; model?: string }
+export interface AiSet { on?: boolean; path?: string; model?: string; effort?: string }
 export const EDIT = { glossary: [] as string[], captionSize: 72, captionOutline: 6, captionFade: 0.2, stillDur: 2, sfxDb: -3, font: '' }
 export const GENERAL = { openLast: false, playRange: true, revealRender: false, autoUpdate: true }
 /** 업데이트 상태. off = 개발 실행이라 쓰지 않음 */

@@ -4,7 +4,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
 import { app, nativeTheme, BrowserWindow, dialog, ipcMain, protocol, screen, shell } from 'electron'
 import { runTurn, stopAi } from './ai'
-import { aiStatus, openAiWindow } from './ais'
+import { aiModels, aiStatus, openAiWindow } from './ais'
 import { serveMedia } from './media'
 import { APP, applyPaths, CHANNEL, checkPath, fontFiles, moveLibrary, resolvePaths, ROOT, TOOLS, WORKS } from './paths'
 import type { AiId } from '../core/ai'
@@ -54,6 +54,7 @@ const api: Record<string, (...a: any[]) => any> = {
   ai: (t: any) => runTurn(t, e => win.webContents.send('ai', e)),
   aiStop: stopAi,
   aiStatus: async (id: AiId) => aiStatus(id, (await P.getSettings()).ais[id]?.path),
+  aiModels: async (id: AiId, again = false) => aiModels(id, (await P.getSettings()).ais[id]?.path, again),
   aiWindow: async (id: AiId, what: 'login' | 'install') => openAiWindow(id, what, (await P.getSettings()).ais[id]?.path),
   setAi: (id: AiId, v: object) => P.setSettings(s => ({ ais: { ...s.ais, [id]: { ...s.ais[id], ...v } } })),
   paths: async () => { const p = (await P.getSettings()).paths; return { now: resolvePaths(p), own: p, restart: resolvePaths(p).root !== ROOT } },

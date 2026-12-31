@@ -4,7 +4,7 @@ import { rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { AIS, type AiEvent, type AiId, reader } from '../core/ai'
+import { AIS, type AiEvent, type AiId, modelArgs, reader } from '../core/ai'
 import { plainNames } from '../core/effects'
 import { cleanEnv, findAi } from './ais'
 import { fontList } from './extras'
@@ -75,7 +75,7 @@ export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
 
   const set = (await getSettings()).ais[t.who] ?? {}, name = AIS.find(a => a.id === t.who)!.name, ai = findAi(t.who, set.path)
   if (!ai) throw new Error(`${name} 실행 파일을 찾지 못했어요. 설정의 AI 연결에서 확인해 주세요`)
-  const secrets = join(ROOT, '_secrets').replaceAll('\\', '/'), dirs = [...new Set([CHANNEL, SOURCES, WORKS])].filter(d => existsSync(d)), add = dirs.flatMap(d => ['--add-dir', d]), model = set.model ? ['--model', set.model] : []
+  const secrets = join(ROOT, '_secrets').replaceAll('\\', '/'), dirs = [...new Set([CHANNEL, SOURCES, WORKS])].filter(d => existsSync(d)), add = dirs.flatMap(d => ['--add-dir', d]), model = modelArgs(t.who, set)
   let args: string[], input = prompt, ask = ''
   if (t.who === 'claude') {
     args = ['-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--permission-mode', 'acceptEdits', ...model,

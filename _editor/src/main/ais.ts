@@ -3,8 +3,9 @@ import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { dirname, extname, join } from 'node:path'
+import { tmpdir } from 'node:os'
 import { app } from 'electron'
-import type { AiId } from '../core/ai'
+import { type AiId, type Model, readModels } from '../core/ai'
 import { kitEnv } from './paths'
 
 const HOME = process.env.USERPROFILE ?? '', LOCAL = process.env.LOCALAPPDATA ?? '', NPM = join(process.env.APPDATA ?? '', 'npm')
@@ -35,6 +36,22 @@ export async function aiStatus(id: AiId, custom?: string) {
   const login = st ? await new Promise<boolean>(ok => execFile(f.cmd, [...f.pre, ...st], { env: cleanEnv(), windowsHide: true, timeout: 20000 }, (e, out) => ok(!e && !/"loggedIn":\s*false/.test(out))))
     : existsSync(process.env.GROK_AUTH_PATH || join(process.env.GROK_HOME || join(HOME, '.grok'), 'auth.json')) || !!process.env.XAI_API_KEY
   return { file: f.file, login, install: DEF[id].install }
+}
+const LIST: Record<AiId, { args: string[]; input?: string }> = {
+  claude: { args: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--settings', '{"enabledPlugins":{}}'], input: '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n' }, // 묻기만 하고 대화는 하지 않는다
+  codex: { args: ['debug', 'models'] }, gemini: { args: ['models'] }, grok: { args: ['models'] },
+}
+const lists = new Map<string, Promise<Model[]>>()
+/** 지금 계정으로 쓸 수 있는 모델. 앱을 켠 동안 기억해 둔다 */
+export function aiModels(id: AiId, custom?: string, again = false) {
+  const f = findAi(id, custom); if (!f) throw new Error('실행 파일을 찾지 못했어요')
+  const key = id + f.file, old = lists.get(key); if (old && !again) return old
+  const p = new Promise<Model[]>((ok, no) => {
+    const c = execFile(f.cmd, [...f.pre, ...LIST[id].args], { cwd: tmpdir(), env: cleanEnv(), windowsHide: true, timeout: 30000, maxBuffer: 1 << 26 }, (_, out) => { try { ok(readModels(id, out)) } catch { no(new Error('모델 목록을 받지 못했어요. 로그인과 인터넷을 확인해 주세요')) } })
+    c.stdin!.on('error', () => {}); c.stdin!.end(LIST[id].input ?? '')
+  })
+  lists.set(key, p); p.catch(() => { if (lists.get(key) === p) lists.delete(key) })
+  return p
 }
 /** 설치나 로그인은 사용자가 보는 창에서 한다 (브라우저가 열리거나 코드를 붙여 넣을 수 있다) */
 export async function openAiWindow(id: AiId, what: 'login' | 'install', custom?: string) {
