@@ -21,12 +21,14 @@ export function cleanEnv() {
   for (const k of Object.keys(env)) if (/^CLAUDE(CODE|_CODE)|^ELECTRON_RUN/.test(k)) delete env[k]
   return env
 }
+/** 이름만 주면 작업 폴더에 든 같은 이름의 파일이 먼저 켜질 수 있어서 전체 경로로 바꾼다 */
+const onPath = (exe: string) => (process.env.PATH ?? '').split(';').filter(p => /^[a-z]:[\\/]/i.test(p)).map(p => join(p, exe)).find(p => existsSync(p)) ?? join(process.env.ProgramFiles ?? 'C:\\Program Files', 'nodejs', exe)
 /** 실행 파일 찾기. 직접 고른 경로가 있으면 그것만 본다. */
 export function findAi(id: AiId, custom?: string): { file: string; cmd: string; pre: string[] } | null {
   const d = DEF[id], real = (p: string) => /^\.(exe|js)$/i.test(extname(p)) ? p : d.pkg ? join(dirname(p), d.pkg) : '' // npm 이 만든 .cmd 는 바로 켤 수 없어서 진짜 파일을 찾는다
   const list = custom ? [real(custom)] : [...d.at, ...(process.env.PATH ?? '').split(';').filter(Boolean).map(p => join(p, d.exe))]
   const file = list.find(p => p && existsSync(p))
-  return file ? /\.js$/i.test(file) ? { file, cmd: 'node', pre: [file] } : { file, cmd: file, pre: [] } : null
+  return file ? /\.js$/i.test(file) ? { file, cmd: onPath('node.exe'), pre: [file] } : { file, cmd: file, pre: [] } : null
 }
 export async function aiStatus(id: AiId, custom?: string) {
   const f = findAi(id, custom)
@@ -36,8 +38,10 @@ export async function aiStatus(id: AiId, custom?: string) {
     : existsSync(process.env.GROK_AUTH_PATH || join(process.env.GROK_HOME || join(HOME, '.grok'), 'auth.json')) || !!process.env.XAI_API_KEY
   return { file: f.file, login, install: DEF[id].install }
 }
+/** 클로드: 작업 폴더에 든 설정과 MCP 를 읽지 않는다 (남이 준 폴더의 훅이 묻지 않고 실행된다) */
+export const ALONE = ['--setting-sources', 'user', '--strict-mcp-config']
 const LIST: Record<AiId, { args: string[]; input?: string }> = {
-  claude: { args: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--setting-sources', 'user', '--strict-mcp-config', '--settings', '{"enabledPlugins":{}}'], input: '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n' }, // 묻기만 하고 대화는 하지 않는다
+  claude: { args: ['-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', ...ALONE, '--settings', '{"enabledPlugins":{}}'], input: '{"type":"control_request","request_id":"1","request":{"subtype":"initialize"}}\n' }, // 묻기만 하고 대화는 하지 않는다
   codex: { args: ['debug', 'models'] }, gemini: { args: ['models'] }, grok: { args: ['models'] },
 }
 const lists = new Map<string, Promise<Model[]>>()

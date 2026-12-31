@@ -1,7 +1,7 @@
 {
   "name": "aicut",
   "productName": "AICut",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
@@ -23,14 +23,20 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0",
-    "electron-updater": "^6.8.11",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.1",
+    "electron-updater": "^6.8.12",
     "electron-vite": "^6.0.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
   },
   "author": "AICut",
-  "description": "영상 편집, 썸네일, AI 채팅"
+  "description": "영상 편집, 썸네일, AI 채팅",
+  "overrides": {
+    "semver@7": "^7.8.6",
+    "tar@7": "^8.2.1",
+    "minimatch@9": "^11.0.8",
+    "minimatch@10": "^11.0.8"
+  }
 }

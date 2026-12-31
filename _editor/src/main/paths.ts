@@ -41,7 +41,7 @@ export async function ownFonts() {
 }
 /** 같이 든 ffmpeg 를 먼저 찾게 한다. 직접 만든 도구를 쓰면 원래 PATH 그대로. */
 export function kitEnv(env: NodeJS.ProcessEnv = process.env) {
-  const e: NodeJS.ProcessEnv = { ...env, PYTHONIOENCODING: 'utf-8' }
+  const e: NodeJS.ProcessEnv = { ...env, PYTHONIOENCODING: 'utf-8', NoDefaultCurrentDirectoryInExePath: '1' } // 지금 폴더에 든 프로그램을 켜지 않는다
   if (OWN) return e
   const key = Object.keys(e).find(k => k.toUpperCase() === 'PATH') ?? 'PATH'
   e[key] = join(KIT, 'bin') + delimiter + (e[key] ?? ''); e.PYTHONNOUSERSITE = '1'; delete e.PYTHONPATH; delete e.PYTHONHOME
