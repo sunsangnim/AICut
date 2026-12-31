@@ -4,11 +4,11 @@ const esc = (s: string) => [...s].map(c => /[\\/]/.test(c) ? '[\\\\/]' : /[()]/.
 export function commandRule(cmd: string, dirs: string[], files: string[] = []) {
   const path = dirs.map(d => esc(d.replace(/[\\/]+$/, '')) + '(?:[\\\\/"\' ]|$)').join('|'), one = files.length ? `["']?(?:${files.map(esc).join('|')})["']?(?: |$)` : '' // files 는 읽기만: ffmpeg 의 -i 뒤, cp 의 첫 자리
   const first = one && /^(cp|Copy-Item)$/.test(cmd) ? `(?:${one})?` : '', input = one && /^ff/.test(cmd) ? `-i ${one}|` : ''
-  const no = ';&|<>`$(){}~\\r\\n'
+  const no = ';&|<>`$(){}~\\r\\n\\t\\v\\f\u0085\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff' // 빈칸은 보통 빈칸 하나만
   return `^${cmd}(?: ${first}(?:${input}${path}|[^:.${no}]|:[^\\\\/.:${no}]|[:.]*\\.(?:[^\\\\/:.${no}]|$)|\\.[\\\\/])*)?$`
 }
 /** 허용 규칙이 놓치는 것: 드라이브 없이 / 로 시작하는 경로, D:이름, 다른 파일을 읽게 하는 ffmpeg 옵션 */
-export const DENY = ['[ "\'=,;|\\[\\]][\\\\/]', ' -[A-Za-z]+[\\\\/]', '[ "\'][A-Za-z]:[^\\\\/]', '\\\\\\.+[\\\\/]', ' -safe', ' -protocol_', '_script', ' -/',
+export const DENY = ['[ "\'=,;|\\[\\]][\\\\/]', ' -[A-Za-z]+[\\\\/]', '[ "\'][A-Za-z]:[^\\\\/]', '\\\\\\.+[\\\\/]', 'safe[ =]', 'protocol_', 'format_opts', 'allowed_', 'extension_picky', '\\.(?:[mM]3[uU]8?|[mM][pP][dD]|ff[cC]oncat|concat|sdp)(?:["\' ]|$)', ' -f ["\']?(?:concat|hls|dash|sdp|tee)', '_script', ' -/',
   '^(?:cp|Copy-Item) (?:.* )?-(?:[PpLlTtDd]|-)', '[^A-Za-z0-9_+.-](?:async|bluray|cache|concatf?|crypto|data|dtls|fd|ffrtmpcrypt|ffrtmphttp|file|ftps?|gophers?|hls|https?|httpproxy|icecast|md5|ip[fn]s|mms[ht]?|pipe|prompeg|rist|rtmp[a-z]*|rtp|rtsp|sctp|sftp|smb|srtp?|subfile|tcp|tee|tls|udp|udplite|unix|whip|zmq|amqp)[:,]']
 /** 제미나이가 폴더에서 찾아 실행하는 설정. 남이 준 작업 폴더에 들어 있으면 명령이 묻지 않고 실행된다 */
 export const AGENT_DIRS = ['.agents', '.agent', '_agents', '_agent']

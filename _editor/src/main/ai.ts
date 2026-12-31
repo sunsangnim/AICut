@@ -106,7 +106,7 @@ export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
       '--deny', `Read(${secrets}/**)`, '--deny', `Read(${key}/**)`, ...['_secrets', '.aicut'].flatMap(d => ['--deny', `Read(**/${d}/**)`, '--deny', `Edit(**/${d}/**)`, '--deny', `Bash(*${d}*)`]),
       ...(t.session ? ['--resume', t.session] : [])]
   }
-  const proc = spawn(ai.cmd, [...ai.pre, ...args], { cwd: t.base, env: { ...cleanEnv(), GROK_FOLDER_TRUST: '1', AICUT_ALLOW: JSON.stringify({ dirs, files }) }, windowsHide: true }) // 그록은 처음 보는 폴더의 설정을 실행하지 않는다
+  const proc = spawn(ai.cmd, [...ai.pre, ...args], { cwd: t.base, env: { ...cleanEnv(), GROK_FOLDER_TRUST: '1', AICUT_ALLOW: JSON.stringify({ dirs, files, media: loose }) }, windowsHide: true }) // 그록은 처음 보는 폴더의 설정을 실행하지 않는다
   const me = running = { proc, stopped: false }
   const out = reader(t.who, on, t.session)
   let err = ''
