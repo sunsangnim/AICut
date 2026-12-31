@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { rm, writeFile } from 'node:fs/promises'
@@ -63,7 +64,7 @@ const EXTRA: Partial<Record<AiId, string>> = {
   claude: `- 파일은 Read, Grep, Glob 으로 읽고 찾는다 (작업 폴더 밖의 규칙 파일과 도구 설명도 된다). cat, sed, grep, head, find 명령은 막혀 있다.
 - 명령은 ffmpeg, ffprobe, ls, cp, mkdir 만 쓸 수 있다. 한 번에 명령 하나만, 실제 경로와 숫자를 그대로 적어 실행한다. cd, 변수($), 반복문, ; && | 묶기, > 저장은 검사에 걸려 막힌다. 지금 위치가 이미 작업 폴더다. 여러 장면이 필요하면 ffmpeg 를 장면마다 따로 부른다. 뽑은 장면은 작업 폴더의 ".edit" 아래에 두고 Read 로 본다.
 - 파이썬은 쓸 수 없다. 권한을 넓히려고 사용자에게 설정 파일을 고치라고 하지 않는다. 못 하는 일은 무엇이 필요한지만 짧게 말한다.`,
-  gemini: '- 명령은 한 번에 하나씩 실행한다. ; && | 로 묶지 않는다. 답에 파일 링크를 만들지 않는다.', grok: '- 명령은 ls 와 mkdir 만, 한 번에 하나씩 쓸 수 있다. ffmpeg 와 cp 는 막혀 있다. 파일을 복사하거나 장면을 뽑아야 하면 못 한다고 말하고, 사용자가 직접 넣거나 다른 AI 에게 시키게 한다.' }
+  gemini: '- 명령은 한 번에 하나씩 실행한다. ; && | 로 묶지 않는다. ffmpeg 의 경로와 필터는 큰따옴표로 감싸고, 글자나 자막을 넣는 필터(drawtext, subtitles)와 movie 필터는 쓰지 않는다. 답에 파일 링크를 만들지 않는다.', grok: '- 명령은 ls 와 mkdir 만, 한 번에 하나씩 쓸 수 있다. ffmpeg 와 cp 는 막혀 있다. 파일을 복사하거나 장면을 뽑아야 하면 못 한다고 말하고, 사용자가 직접 넣거나 다른 AI 에게 시키게 한다.' }
 const IMG = /\.(png|jpe?g|webp|gif)$/i
 
 export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
@@ -94,10 +95,12 @@ export async function runTurn(t: Turn, on: (e: AiEvent) => void) {
   } else if (t.who === 'codex') {
     const img = t.files.filter(f => IMG.test(f)).map(f => `--image=${f}`)
     args = ['exec', ...codexSandbox(hide), '-C', t.base, ...model, ...(t.session ? ['resume', '--json', '--skip-git-repo-check', ...img, t.session, '-'] : ['--json', '--skip-git-repo-check', ...img, '-'])]
-  } else if (t.who === 'gemini') {
+  } else if (t.who === 'gemini') { // 규칙이 길어 명령줄 한도(32,767자)를 넘으므로 파일로 넘긴다
+    ask = join(tmpdir(), `aicut-${randomUUID()}.json`)
     args = ['--input-format', 'stream-json', '--output-format', 'stream-json', '--no-server', '--mode', 'accept-edits', ...model, ...add, // --no-server: 멈추면 정말 멈추게
-      '--settings', JSON.stringify({ permissions: { allow: [...CMDS.map(c => `command(regex:${commandRule(c, [t.base, ...dirs], loose)})`), ...[...dirs, ...files].map(d => `read_file(${slash(d)})`)], deny: [...DENY.map(r => `command(regex:.*${r}.*)`), ...[secrets, key].flatMap(d => [`read_file(${d})`, `write_file(${d})`])] } }),
+      '--settings', ask,
       ...(t.session ? ['--conversation', t.session] : [])]
+    await writeFile(ask, JSON.stringify({ permissions: { allow: [...CMDS.map(c => `command(regex:${commandRule(c, [t.base, ...dirs], loose)})`), ...[...dirs, ...files].map(d => `read_file(${slash(d)})`)], deny: [...DENY.map(r => `command(regex:.*${r}.*)`), ...[secrets, key].flatMap(d => [`read_file(${d})`, `write_file(${d})`])] } }), { encoding: 'utf8', flag: 'wx' })
     input = JSON.stringify({ event: 'user', message: { content: prompt } }) + '\n'
   } else { // 그록은 표준입력을 읽지 않아서 파일로 넘긴다
     ask = join(tmpdir(), `aicut-${process.pid}-${Date.now()}.txt`); await writeFile(ask, prompt, 'utf8'); input = ''

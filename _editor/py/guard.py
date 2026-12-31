@@ -34,8 +34,9 @@ VALUE = {
     "ffprobe": set("i f v loglevel show_entries of print_format select_streams read_intervals threads framerate".split()),
 }
 FORMATS = set("lavfi null mp4 mov m4v ipod matroska webm avi gif apng webp image2 mp3 wav flac ogg opus adts aac ac3 mpegts srt ass webvtt rawvideo s16le s24le s32le f32le ffmetadata".split())
-LOADERS = re.compile(r"(?<![A-Za-z0-9_])(a?movie|a?sendcmd|a?zmq|frei0r(_src)?|ladspa|lv2|vapoursynth|avisynth)\s*(@[^=]*)?=|format_opts", re.I)   # 다른 파일이나 명령을 불러오는 필터
-LIST = re.compile(r"\.(m3u8?|mpd|ffconcat|concat|sdp|ism|imf|xml|txt|avs|vpy)$", re.I)   # 다른 파일이나 주소를 불러오는 목록
+LOADERS = re.compile(r"(?<![A-Za-z0-9_./\\-])(a?movie|a?sendcmd|a?zmq|frei0r(_src)?|ladspa|lv2|vapoursynth|avisynth)\s*(?=[@=,;\[]|$)|format_opts", re.I)   # 다른 파일이나 명령을 불러오는 필터
+SCRIPT = re.compile(r"\.(m3u8?|mpd|ffconcat|concat|sdp|ism|imf|avs|vpy)[. ]*$", re.I)
+LIST = re.compile(r"\.(m3u8?|mpd|ffconcat|concat|sdp|ism|imf|xml|txt|avs|vpy)[. ]*$", re.I)   # 다른 파일이나 주소를 불러오는 목록
 
 
 def playlist(full):
@@ -125,13 +126,14 @@ class Guard:
             for m in re.finditer(DRIVE.pattern + r"[^:,;|\[\]]*", s):   # 옵션이나 필터 속의 경로
                 if not self.inside(m[0]):
                     return f"허락한 폴더 밖이다: {m[0]}"
-                if ff and playlist(self.full(m[0])):
+                if ff and (SCRIPT.search(m[0]) or playlist(self.full(m[0]))):
                     return hidden
-            for part in [s, *re.split(r"[=:,;|\[\]]", DRIVE.sub("", s))]:   # 밖을 가리키는 바로 가기 폴더
-                if part and not DRIVE.search(part) and os.path.lexists(os.path.join(self.cwd, part)):
+            whole = [s] if ":" not in s or os.path.lexists(os.path.join(self.cwd, s)) else []   # 쌍점이 든 이름은 파일이 될 수 없다
+            for part in [*whole, *re.split(r"[=:,;|\[\]]", DRIVE.sub("", s))]:   # 밖을 가리키는 바로 가기 폴더
+                if part and not DRIVE.search(part):   # 아직 없는 파일도 본다. 새로 쓰는 곳일 수 있다
                     if not self.inside(part, files):
                         return f"허락한 폴더 밖을 가리킨다: {w}"
-                    if ff and playlist(self.full(part)):
+                    if ff and (SCRIPT.search(part) or playlist(self.full(part))):
                         return hidden
             n = re.sub(r"\\(.)", r"\1", t)
             if n == t:
@@ -188,7 +190,7 @@ class Guard:
             why = self.word(w, self.media if source else (), True)
             if why:
                 return why
-            if LIST.search(w) and (source or not w.lower().endswith((".txt", ".xml"))):
+            if source and LIST.search(w) or SCRIPT.search(w):
                 return f"다른 파일을 불러오는 목록은 열 수 없다: {w}"
         return ""
 
