@@ -54,7 +54,7 @@ def shell(text, ok=""):
             i += 1
         elif c in "'\"":
             quote = c
-        elif c in ";&|<>(){}*?\r\n" and c not in ok:
+        elif c in ";&|<>(){}*?#\r\n" and c not in ok:
             return c
         elif c == "[":
             bracket = True
@@ -74,11 +74,16 @@ class Guard:
         self.files = {norm(f) for f in allow.get("files", [])} | self.media
         self.shares = [os.path.normcase(os.path.normpath(d)) for d in [cwd, *allow.get("dirs", []), *allow.get("files", []), *allow.get("media", [])] if re.match(r"[\\/]{2}", d)]
 
+    def foreign(self, path):
+        """모르는 네트워크 컴퓨터. 확인하려고 여는 것만으로 로그인 정보가 가서, 디스크를 보기 전에 글자로만 가린다"""
+        if not re.match(r"[\\/]{2}", path):
+            return False
+        p = os.path.normcase(os.path.normpath(path))
+        return not any(p == d or p.startswith(d.rstrip("\\") + "\\") for d in self.shares)
+
     def inside(self, path, files=()):
-        if re.match(r"[\\/]{2}", path):   # 모르는 네트워크 컴퓨터는 확인하려고 여는 것만으로 로그인 정보가 간다
-            p = os.path.normcase(os.path.normpath(path))
-            if not any(p == d or p.startswith(d.rstrip("\\") + "\\") for d in self.shares):
-                return False
+        if self.foreign(path):
+            return False
         full = norm(path if re.match(r"[A-Za-z]:[\\/]|[\\/]", path) else os.path.join(self.cwd, path))
         return any(full == d or full.startswith(d.rstrip("\\/") + os.sep) for d in self.dirs) or full in files
 
@@ -138,7 +143,7 @@ class Guard:
                 return f"{w} 옵션은 쓸 수 없다"
             source = name.startswith("ff") and words[i - 1] == "-i" and (i == 2 or not words[i - 2].startswith("-") or words[i - 2] in FLAG)
             read = name == "ls" or source or (name == "ffprobe" and i == last) or (name == "cp" and i < last)   # 나머지는 쓰는 곳으로 본다
-            if name.startswith("ff") and (words[i - 1] == "-i" or (name == "ffprobe" and i == last)) and (LIST.search(w) or playlist(os.path.join(self.cwd, w)) and self.inside(w, self.media)):
+            if name.startswith("ff") and (words[i - 1] == "-i" or (name == "ffprobe" and i == last)) and (LIST.search(w) or self.inside(w, self.media) and playlist(os.path.join(self.cwd, w))):
                 return f"다른 파일을 불러오는 목록은 열 수 없다: {w}"
             why = self.word(w, self.media if read else ())
             if why:
@@ -157,8 +162,9 @@ class Guard:
                 return "상위 폴더(..)는 쓸 수 없다"
             if re.match(r"[A-Za-z]:|[\\/~]", p):
                 paths.append(re.split(r"[*?\[{]", p)[0])
+        home = norm(os.path.join(os.path.expanduser("~"), ".claude", "projects")) + os.sep
         for p in paths:
-            own = tool == "Read" and re.search(r"[\\/]\.claude[\\/]projects[\\/].*[\\/]tool-results[\\/]", norm(p))   # 긴 결과를 클로드가 따로 적어 둔 것
+            own = tool == "Read" and not self.foreign(p) and norm(p).startswith(home) and "\\tool-results\\" in norm(p)   # 긴 결과를 클로드가 따로 적어 둔 것
             if not own and not self.inside(p, () if tool in EDIT else self.files):
                 return f"허락한 폴더 밖이다: {p}"
         return ""
